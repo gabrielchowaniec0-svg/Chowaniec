@@ -119,6 +119,33 @@
         #btn-raw[aria-checked="true"] { color: var(--text); }
         #btn-raw[aria-checked="true"] .raw-switch { background: var(--text); }
         #btn-raw[aria-checked="true"] .raw-switch i { transform: translateX(12px); }
+        /* Live editor blocks: tables edited in place, code edited in place, diagrams with actions */
+        .lv-blk { position: relative; cursor: default; }
+        .lv-blk:hover { background: transparent; }
+        .lv-tblk th, .lv-tblk td { outline: none; min-width: 3.5rem; cursor: text; }
+        .lv-tblk th:focus, .lv-tblk td:focus { box-shadow: inset 0 0 0 2px var(--text); border-radius: 4px; }
+        .lv-tblk .mk, .lv-cblk .mk { color: var(--faint); opacity: .55; font-family: 'JetBrains Mono', monospace; font-size: .82em; }
+        .lv-bar { display: none; flex-wrap: wrap; gap: 6px; margin: .4rem 0 .2rem; user-select: none; -webkit-user-select: none; }
+        .lv-bar button { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface, #fff); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; }
+        .lv-bar button:hover { border-color: var(--text); }
+        .lv-bar .lv-danger { color: #dc2626; }
+        .lv-tblk:focus-within .lv-bar, .lv-dblk.lv-sel .lv-bar { display: flex; }
+        @media (hover: hover) { .lv-dblk:hover .lv-bar { display: flex; } }
+        .lv-dblk { cursor: pointer; border-radius: 18px; }
+        .lv-dblk.lv-sel { box-shadow: 0 0 0 2px var(--text); }
+        .lv-cblk pre { margin: .5rem 0; }
+        .lv-cblk code { display: block; outline: none; white-space: pre-wrap; min-height: 1.4em; cursor: text; }
+        .lv-lang { position: absolute; right: 12px; top: 6px; z-index: 1; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9ca3af; text-transform: uppercase; letter-spacing: .1em; }
+        .lv.lv-ai { caret-color: transparent; }
+        #live-host { position: relative; }
+        #ai-cursor { position: absolute; left: 0; top: 0; width: 2px; height: 22px; background: #7c3aed; border-radius: 2px; pointer-events: none; opacity: 0; transition: transform .12s linear, opacity .2s; z-index: 5; }
+        #ai-cursor.on { opacity: 1; animation: ai-blink 1s steps(2) infinite; }
+        #ai-cursor span { position: absolute; left: 0; top: -17px; background: #7c3aed; color: #fff; font: 700 10px/1 Outfit, sans-serif; padding: 3px 5px; border-radius: 6px 6px 6px 0; white-space: nowrap; animation: none; }
+        @keyframes ai-blink { 50% { background: rgba(124,58,237,.35); } }
+        ::highlight(ai-edit) { background-color: rgba(239, 68, 68, .25); color: #b91c1c; text-decoration: line-through; }
+        .ai-dot { width: 8px; height: 8px; border-radius: 50%; background: #a78bfa; animation: ai-blink 1s infinite; }
+        .ai-old { font-size: 13px; white-space: pre-wrap; color: #b91c1c; text-decoration: line-through; background: #fef2f2; border-radius: 10px; padding: .5rem .75rem; margin-bottom: .5rem; max-height: 9rem; overflow: auto; }
+        .ai-new { font-size: 14px; border-left: 3px solid #22c55e; padding-left: .75rem; }
         .md-preview { font-size: 15px; line-height: 1.7; color: var(--text-2); overflow-wrap: anywhere; }
         .md-preview > *:first-child { margin-top: 0; }
         .md-preview > *:last-child { margin-bottom: 0; }
@@ -352,6 +379,12 @@
 
     <!-- Toast -->
     <div id="toast" role="status" aria-live="polite" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 sm:bottom-10 z-[70] max-w-[calc(100vw-2rem)] bg-black text-white text-xs font-medium rounded-full px-5 py-3 shadow-xl items-center gap-2"></div>
+
+    <!-- Shown while the AI types its changes into the note -->
+    <div id="ai-typing" role="status" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 sm:bottom-8 z-[65] items-center gap-3 bg-black text-white rounded-full pl-4 pr-1.5 py-1.5 shadow-xl text-xs font-medium">
+        <span class="ai-dot"></span>AI is typing&hellip;
+        <button type="button" data-action="ai-stop" class="min-h-[36px] px-3 rounded-full bg-white/15 hover:bg-white/25">Finish now</button>
+    </div>
 
     <!-- Ask AI Modal -->
     <div id="ask-modal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">

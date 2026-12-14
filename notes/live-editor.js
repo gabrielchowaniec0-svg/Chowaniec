@@ -1,10 +1,12 @@
-// Live editor for Chowaniec Notes: edit a note while it already looks formatted.
-// - Bold, italic, headings, lists, quotes, links and code are styled as you type, and the Markdown marks (** _ # - > [ ])
+// Live editor for Chowaniec Notes: edit a note while it already looks finished.
+// - Bold, italic, headings, lists, quotes, links and code are styled as you type; the Markdown marks (** _ # - > [ ])
 //   stay visible but faint, so nothing is hidden or surprising.
-// - Tables, diagrams and code blocks show as the finished picture. Tap one to edit its text; leave it and it turns back.
-// - Checkboxes can be ticked right in the editor.
+// - Tables are real tables: tap a cell and type, with buttons to add or remove rows and columns.
+// - Code blocks are edited in place. Diagrams stay pictures, with "Change with AI", "Edit code" and "Remove".
+//   Raw Markdown is only ever shown by the page's "Show raw" switch.
+// - Checkboxes tick in place. The AI can type into the note with its own cursor (see splice / rectAt / highlight).
 // The <textarea> stays the one source of truth (saving, the AI and Live Notes all keep using it); this editor mirrors
-// it both ways. "Show raw" in the notes page swaps back to the plain textarea.
+// it both ways.
 (function () {
   'use strict';
 
@@ -12,6 +14,7 @@
   const FENCE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
   const TABLE_ROW = /^\s*\|/;
   const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+  const DIAGRAM_LANGS = /^(diagram|chart|layout|seats|mermaid)$/i;
 
   // ---------- Inline styling (every source character stays as text, so caret maths is exact) ----------
   const mk = (s) => `<span class="mk">${esc(s)}</span>`;
@@ -38,8 +41,7 @@
   }
 
   // One source line -> { cls, html, plain }
-  function styleLine(line, inCode) {
-    if (inCode) return { cls: 'lv-code', html: line ? esc(line) : '<br>' };
+  function styleLine(line) {
     if (!line) return { cls: '', html: '<br>', plain: true };
     let m = line.match(/^(#{1,6})(\s+)(.*)$/);
     if (m) return { cls: 'lv-h' + m[1].length, html: mk(m[1] + m[2]) + inline(m[3]) };
@@ -63,20 +65,21 @@
     return { cls: '', html, plain: html === esc(line) };
   }
 
-  // ---------- Blocks: tables and fenced code/diagrams become pictures when the caret is elsewhere ----------
+  // ---------- Blocks ----------
   function parse(src) {
     const lines = src.split('\n');
-    const items = [];               // { kind: 'line'|'block', start (offset), lines: [..], code? }
+    const items = [];               // { kind: 'line'|'block', start, lines, type?: 'table'|'code'|'diagram', lang? }
     let off = 0;
     for (let i = 0; i < lines.length;) {
       const f = lines[i].match(FENCE);
       if (f) {
         let j = i + 1;
-        const close = new RegExp('^\\s{0,3}' + f[1][0] + '{' + f[1].length + ',}\\s*$');
+        const close = new RegExp('^\\s{0,3}' + (f[1][0] === '`' ? '`' : '~') + '{' + f[1].length + ',}\\s*$');
         while (j < lines.length && !close.test(lines[j])) j++;
         if (j < lines.length) {
           const block = lines.slice(i, j + 1);
-          items.push({ kind: 'block', start: off, lines: block, code: true });
+          const lang = f[2].trim().split(/\s+/)[0] || '';
+          items.push({ kind: 'block', start: off, lines: block, type: DIAGRAM_LANGS.test(lang) ? 'diagram' : 'code', lang });
           off += block.join('\n').length + 1;
           i = j + 1;
           continue;
@@ -86,7 +89,7 @@
         let j = i + 2;
         while (j < lines.length && TABLE_ROW.test(lines[j])) j++;
         const block = lines.slice(i, j);
-        items.push({ kind: 'block', start: off, lines: block });
+        items.push({ kind: 'block', start: off, lines: block, type: 'table' });
         off += block.join('\n').length + 1;
         i = j;
         continue;
@@ -99,24 +102,55 @@
   }
   const itemLen = (it) => it.lines.join('\n').length;
 
-  function create({ textarea, host, renderBlock, canToggle, onShortcut }) {
+  // Tables <-> cells
+  function splitRow(line) {
+    let s = line.trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    const cells = [];
+    let cur = '';
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue; }
+      if (s[i] === '|') { cells.push(cur.trim()); cur = ''; continue; }
+      cur += s[i];
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+  function parseTable(lines) {
+    const header = splitRow(lines[0]);
+    const aligns = splitRow(lines[1]);
+    const rows = lines.slice(2).map(splitRow);
+    const n = Math.max(header.length, ...rows.map((r) => r.length));
+    const pad = (r) => r.concat(Array(Math.max(0, n - r.length)).fill(''));
+    return { header: pad(header), aligns: aligns.concat(Array(Math.max(0, n - aligns.length)).fill('---')).slice(0, n), rows: rows.map(pad) };
+  }
+  function tableText(t) {
+    const cell = (c) => String(c).replace(/\n/g, ' ').replace(/\|/g, '\\|');
+    const row = (r) => '| ' + r.map(cell).join(' | ') + ' |';
+    return [row(t.header), '| ' + t.aligns.map((a) => (/^:?-{2,}:?$/.test(a) ? a : '---')).join(' | ') + ' |', ...t.rows.map(row)].join('\n');
+  }
+
+  function create({ textarea, host, renderBlock, canToggle, onShortcut, onBlockAction }) {
     const el = document.createElement('div');
     el.className = 'lv';
     el.setAttribute('role', 'textbox');
     el.setAttribute('aria-multiline', 'true');
     el.setAttribute('aria-label', 'Note');
     el.spellcheck = true;
+    el.contentEditable = 'true';
     host.appendChild(el);
 
     let src = textarea.value;
     let items = [];
-    let active = -1;                 // index of the block shown as text
     let composing = false;
     let selfWrite = false;
     let readOnly = false;
+    let locked = false;
     let lastCaret = null;
     const undo = [], redo = [];
     let lastPush = 0;
+    const editable = () => !readOnly && !locked;
 
     // Keep the textarea's own value property, but hear every change made to it from code.
     const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
@@ -133,7 +167,7 @@
       const focused = document.activeElement === el;
       const caret = focused ? getCaret() : null;
       src = v;
-      render(caret ? Math.min(caret.start, src.length) : null);
+      render();
       if (caret) setCaret(Math.min(caret.start, src.length), Math.min(caret.end, src.length));
     }
 
@@ -144,15 +178,52 @@
       selfWrite = false;
     }
 
-    // ---------- Rendering with node reuse (unchanged lines and pictures are not rebuilt) ----------
-    function render(caretAt) {
-      items = parse(src);
-      active = -1;
-      if (caretAt != null) {
-        items.forEach((it, i) => { if (it.kind === 'block' && caretAt >= it.start && caretAt <= it.start + itemLen(it)) active = i; });
+    // ---------- Block widgets ----------
+    function cellHtml(text) { return text ? inline(text) : '<br>'; }
+    function buildTable(text) {
+      const t = parseTable(text.split('\n'));
+      const ce = editable() ? 'true' : 'false';
+      const cell = (tag, c, r, i) => `<${tag} contenteditable="${ce}" spellcheck="true" data-r="${r}" data-c="${i}">${cellHtml(c)}</${tag}>`;
+      return `<div class="table-wrap"><table><thead><tr>${t.header.map((c, i) => cell('th', c, 0, i)).join('')}</tr></thead>` +
+        `<tbody>${t.rows.map((r, ri) => `<tr>${r.map((c, i) => cell('td', c, ri + 1, i)).join('')}</tr>`).join('')}</tbody></table></div>` +
+        (editable() ? `<div class="lv-bar" contenteditable="false">
+          <button type="button" data-t="row">+ Row</button><button type="button" data-t="col">+ Column</button>
+          <button type="button" data-t="delrow">− Row</button><button type="button" data-t="delcol">− Column</button>
+          <button type="button" data-t="remove" class="lv-danger">Delete table</button></div>` : '');
+    }
+    function buildBlock(it, text) {
+      const d = document.createElement('div');
+      d.contentEditable = 'false';
+      d._lvType = it.type;
+      if (it.type === 'table') {
+        d.className = 'lv-blk lv-tblk md-preview';
+        d.innerHTML = buildTable(text);
+      } else if (it.type === 'code') {
+        d.className = 'lv-blk lv-cblk md-preview';
+        const body = it.lines.slice(1, -1).join('\n');
+        d.innerHTML = `<pre><code contenteditable="${editable() ? 'plaintext-only' : 'false'}" spellcheck="false"></code></pre>`;
+        d.querySelector('code').textContent = body;
+        if (it.lang) d.insertAdjacentHTML('afterbegin', `<span class="lv-lang">${esc(it.lang)}</span>`);
+      } else {
+        d.className = 'lv-blk lv-dblk';
+        const inner = document.createElement('div');
+        renderBlock(inner, text);
+        d.appendChild(inner);
+        if (editable()) {
+          d.insertAdjacentHTML('beforeend', `<div class="lv-bar">
+            <button type="button" data-t="ai">Change with AI</button><button type="button" data-t="raw">Edit code</button>
+            <button type="button" data-t="remove" class="lv-danger">Remove</button></div>`);
+        }
       }
+      return d;
+    }
+
+    // ---------- Rendering with node reuse (unchanged lines and pictures are not rebuilt) ----------
+    function render() {
+      items = parse(src);
       const pool = new Map();
       const taken = new Set();
+      const mode = editable() ? 'e' : 'r';
       [...el.childNodes].forEach((n) => {
         // A line the browser just edited no longer matches what it was built from: only reuse untouched ones.
         if (n.nodeType !== 1 || (n._lvSrc == null && lineText(n) !== n._lvText)) n._lvKey = '';
@@ -160,67 +231,47 @@
         if (!pool.has(k)) pool.set(k, []);
         pool.get(k).push(n);
       });
+      const plainPool = [...el.childNodes].filter((n) => n.nodeType === 1 && n._lvPlain);
       const take = (key, build, plainText) => {
         const list = (key && pool.get(key)) || [];
         while (list.length) { const n = list.shift(); if (!taken.has(n)) { taken.add(n); return n; } }
         if (plainText != null) {                  // typing plain text: keep the very same node under the caret
-          const p = pool.get('plain-any') || [];
-          const idx = p.findIndex((n) => !taken.has(n) && lineText(n) === plainText && [...n.children].every((c) => c.tagName === 'BR'));
-          if (idx >= 0) { const n = p.splice(idx, 1)[0]; n._lvKey = key; taken.add(n); return n; }
+          const idx = plainPool.findIndex((n) => !taken.has(n) && lineText(n) === plainText && [...n.children].every((c) => c.tagName === 'BR'));
+          if (idx >= 0) { const n = plainPool.splice(idx, 1)[0]; n._lvKey = key; taken.add(n); return n; }
         }
         const n = build();
+        n._lvKey = key;
         taken.add(n);
         return n;
       };
-      // plain lines can be matched by text alone
-      [...el.childNodes].forEach((n) => {
-        if (n.nodeType === 1 && n._lvPlain) { if (!pool.has('plain-any')) pool.set('plain-any', []); pool.get('plain-any').push(n); }
-      });
-      const used = new Set();
       const nodes = [];
-      items.forEach((it, i) => {
-        if (it.kind === 'block' && i !== active) {
+      items.forEach((it) => {
+        if (it.kind === 'block') {
           const text = it.lines.join('\n');
-          const key = 'B|' + text;
-          const n = take(key, () => {
-            const d = document.createElement('div');
-            d.className = 'lv-blk';
-            d.contentEditable = 'false';
-            d._lvKey = key;
-            renderBlock(d, text);
-            return d;
-          });
+          const n = take(`B|${mode}|${text}`, () => buildBlock(it, text));
           n._lvSrc = text;
           nodes.push(n);
           return;
         }
-        const code = it.kind === 'block' && it.code;
-        it.lines.forEach((line, j) => {
-          const inCode = code && j > 0 && j < it.lines.length - 1;
-          const st = code && (j === 0 || j === it.lines.length - 1) ? { cls: 'lv-code lv-fence', html: mk(line) } : styleLine(line, inCode);
-          const cls = 'lv-ln ' + st.cls + (it.kind === 'block' ? ' lv-open' + (code ? '' : ' lv-table') : '');
-          const key = 'L|' + cls + '|' + st.html;
-          const n = take(key, () => {
-            const d = document.createElement('div');
-            d.className = cls;
-            d.innerHTML = st.html;
-            d._lvKey = key;
-            return d;
-          }, st.plain && !it.kind.startsWith('b') ? line : null);
-          if (n.className !== cls) n.className = cls;
-          n._lvPlain = !!st.plain;
-          n._lvText = line;
-          n._lvSrc = null;
-          nodes.push(n);
-        });
+        const line = it.lines[0];
+        const st = styleLine(line);
+        const cls = 'lv-ln ' + st.cls;
+        const key = 'L|' + cls + '|' + st.html;
+        const n = take(key, () => {
+          const d = document.createElement('div');
+          d.className = cls;
+          d.innerHTML = st.html;
+          return d;
+        }, st.plain ? line : null);
+        if (n.className !== cls) n.className = cls;
+        n._lvPlain = !!st.plain;
+        n._lvText = line;
+        n._lvSrc = null;
+        nodes.push(n);
       });
-      nodes.forEach((n, i) => {
-        used.add(n);
-        if (el.childNodes[i] !== n) el.insertBefore(n, el.childNodes[i] || null);
-      });
-      [...el.childNodes].forEach((n) => { if (!used.has(n)) n.remove(); });
+      nodes.forEach((n, i) => { if (el.childNodes[i] !== n) el.insertBefore(n, el.childNodes[i] || null); });
+      [...el.childNodes].slice(nodes.length).forEach((n) => n.remove());
       if (!el.childNodes.length) { const d = document.createElement('div'); d.className = 'lv-ln'; d.innerHTML = '<br>'; el.appendChild(d); }
-      el.classList.toggle('lv-empty', !src);
     }
 
     // ---------- Reading the DOM back ----------
@@ -228,18 +279,20 @@
     function serialize() {
       const out = [];
       el.childNodes.forEach((n) => {
-        if (n.nodeType === 1 && n._lvSrc == null && n.querySelector('div')) {
-          // a browser edit nested lines (rare): flatten them
-          n.childNodes.forEach((c) => out.push(lineText(c)));
-        } else out.push(lineText(n));
+        if (n.nodeType === 1 && n._lvSrc == null && n.querySelector('div')) n.childNodes.forEach((c) => out.push(lineText(c)));
+        else out.push(lineText(n));
       });
       return out.join('\n');
     }
-
     function topChild(node) {
       while (node && node.parentNode !== el) node = node.parentNode;
       return node;
     }
+    const childStart = (child) => {
+      let o = 0;
+      for (const c of el.childNodes) { if (c === child) break; o += lineText(c).length + 1; }
+      return o;
+    };
     function offsetOf(node, offset) {
       if (node === el) {
         let o = 0;
@@ -248,8 +301,7 @@
       }
       const top = topChild(node);
       if (!top) return null;
-      let o = 0;
-      for (const c of el.childNodes) { if (c === top) break; o += lineText(c).length + 1; }
+      const o = childStart(top);
       if (top._lvSrc != null) return o;
       const r = document.createRange();
       r.setStart(top, 0);
@@ -259,6 +311,7 @@
     function getCaret() {
       const s = window.getSelection();
       if (!s || !s.rangeCount || !el.contains(s.anchorNode)) return null;
+      if (s.anchorNode && s.anchorNode.parentElement && s.anchorNode.parentElement.closest('.lv-blk')) return null;
       const a = offsetOf(s.anchorNode, s.anchorOffset), f = offsetOf(s.focusNode, s.focusOffset);
       if (a == null || f == null) return null;
       return { start: Math.min(a, f), end: Math.max(a, f) };
@@ -268,7 +321,7 @@
       for (const c of el.childNodes) {
         const len = lineText(c).length;
         if (pos <= o + len) {
-          if (c._lvSrc != null) return { node: el, offset: [...el.childNodes].indexOf(c) };
+          if (c._lvSrc != null) return { node: el, offset: [...el.childNodes].indexOf(c) + (pos > o ? 1 : 0) };
           let left = pos - o;
           const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
           let t, last = null;
@@ -305,7 +358,8 @@
       src = src.slice(0, start) + text + src.slice(end);
       toTextarea();
       const c = caretAfter == null ? start + text.length : caretAfter;
-      render(c);
+      render();
+      el.focus({ preventScroll: true });
       setCaret(c);
       lastPush = 0;
     }
@@ -316,7 +370,7 @@
       src = snap.src;
       toTextarea();
       const c = snap.caret ? Math.min(snap.caret.start, src.length) : src.length;
-      render(c);
+      render();
       setCaret(c);
     }
 
@@ -324,24 +378,117 @@
       const c = getCaret();
       if (!c) return;
       const lineStart = src.lastIndexOf('\n', c.start - 1) + 1;
-      const line = src.slice(lineStart, src.indexOf('\n', c.start) === -1 ? src.length : src.indexOf('\n', c.start));
+      const lineEnd = src.indexOf('\n', c.start) === -1 ? src.length : src.indexOf('\n', c.start);
+      const line = src.slice(lineStart, lineEnd);
       const m = line.match(/^(\s*)([-*+]|(\d{1,3})([.)]))(\s+)(\[[ xX]\]\s+)?/);
       if (m && c.start === c.end && c.start >= lineStart + m[0].length) {
-        if (line.slice(m[0].length).trim() === '' && c.start === lineStart + line.length) {
-          return edit(lineStart, lineStart + line.length, '', lineStart);     // empty item: end the list
-        }
+        if (line.slice(m[0].length).trim() === '' && c.start === lineStart + line.length) return edit(lineStart, lineEnd, '', lineStart);
         const bullet = m[3] ? String(Number(m[3]) + 1) + m[4] : m[2];
-        const next = '\n' + m[1] + bullet + m[5] + (m[6] ? '[ ] ' : '');
-        return edit(c.start, c.end, next);
+        return edit(c.start, c.end, '\n' + m[1] + bullet + m[5] + (m[6] ? '[ ] ' : ''));
       }
       const q = line.match(/^(\s*(?:>\s?)+)/);
       if (q && c.start === c.end && line.slice(q[0].length).trim()) return edit(c.start, c.end, '\n' + q[1]);
       edit(c.start, c.end, '\n');
     }
 
+    // ---------- Editing inside a table cell or a code block ----------
+    function blockOf(node) { const b = node && node.nodeType === 1 ? node.closest('.lv-blk') : node && node.parentElement && node.parentElement.closest('.lv-blk'); return b && b.parentNode === el ? b : null; }
+    function setBlockText(blk, text, rebuild) {
+      const start = childStart(blk);
+      const old = blk._lvSrc;
+      if (old === text) return;
+      if (rebuild || Date.now() - lastPush > 900) undo.push({ src, caret: lastCaret });   // row/column changes are their own undo step
+      lastPush = rebuild ? 0 : Date.now();
+      redo.length = 0;
+      src = src.slice(0, start) + text + src.slice(start + old.length);
+      blk._lvSrc = text;
+      blk._lvKey = rebuild ? '' : `B|${editable() ? 'e' : 'r'}|${text}`;   // a new shape (rows/columns) is drawn fresh
+      toTextarea();
+      if (rebuild) render(); else items = parse(src);
+    }
+    function readTable(blk) {
+      const t = parseTable(blk._lvSrc.split('\n'));
+      blk.querySelectorAll('[data-r]').forEach((cell) => {
+        const r = Number(cell.dataset.r), c = Number(cell.dataset.c), v = cell.textContent.replace(/ /g, ' ').replace(/\n/g, ' ');
+        if (r === 0) t.header[c] = v; else if (t.rows[r - 1]) t.rows[r - 1][c] = v;
+      });
+      return t;
+    }
+    function caretIn(node) {
+      const s = window.getSelection();
+      if (!s.rangeCount || !node.contains(s.focusNode)) return null;
+      const r = document.createRange();
+      r.setStart(node, 0);
+      r.setEnd(s.focusNode, s.focusOffset);
+      return r.toString().length;
+    }
+    function caretTo(node, pos) {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      let t, left = pos, last = null;
+      while ((t = walker.nextNode())) {
+        last = t;
+        if (left <= t.nodeValue.length) { window.getSelection().collapse(t, left); return; }
+        left -= t.nodeValue.length;
+      }
+      if (last) window.getSelection().collapse(last, last.nodeValue.length);
+      else window.getSelection().collapse(node, 0);
+    }
+    function restyleCell(cell) {
+      const at = caretIn(cell);
+      const html = cellHtml(cell.textContent);
+      if (cell.innerHTML !== html) { cell.innerHTML = html; if (at != null) caretTo(cell, at); }
+    }
+    function focusCell(blk, r, c, atEnd) {
+      const cell = blk.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+      if (!cell) return;
+      cell.focus();
+      caretTo(cell, atEnd ? cell.textContent.length : 0);
+    }
+    function tableOp(blk, op, cell) {
+      const t = readTable(blk);
+      const n = t.header.length;
+      let r = cell ? Number(cell.dataset.r) : t.rows.length, c = cell ? Number(cell.dataset.c) : 0;
+      if (op === 'row') { t.rows.splice(r, 0, Array(n).fill('')); r += 1; }
+      else if (op === 'col') { c += 1; t.header.splice(c, 0, ''); t.aligns.splice(c, 0, '---'); t.rows.forEach((row) => row.splice(c, 0, '')); }
+      else if (op === 'delrow') { if (r === 0 || !t.rows.length) return; t.rows.splice(r - 1, 1); r = Math.min(r, t.rows.length); }
+      else if (op === 'delcol') { if (n <= 1) return; t.header.splice(c, 1); t.aligns.splice(c, 1); t.rows.forEach((row) => row.splice(c, 1)); c = Math.min(c, n - 2); }
+      const start = childStart(blk);
+      setBlockText(blk, tableText(t), true);
+      const fresh = [...el.childNodes].find((x) => x._lvSrc != null && childStart(x) === start);
+      if (fresh) focusCell(fresh, r, c);
+    }
+    function removeBlock(blk) {
+      const start = childStart(blk);
+      let end = start + blk._lvSrc.length;
+      if (src[end] === '\n') end++;
+      if (src[end] === '\n' && (start === 0 || src[start - 1] === '\n')) end++;
+      edit(start, end, '', start);
+    }
+
     el.addEventListener('beforeinput', (e) => {
-      if (readOnly) { e.preventDefault(); return; }
+      if (!editable()) { e.preventDefault(); return; }
       const t = e.inputType;
+      if (t.startsWith('format')) { e.preventDefault(); return; }
+      const blk = blockOf(e.target);
+      if (blk) {
+        const cell = e.target.closest && e.target.closest('[data-r]');
+        if (t === 'insertParagraph' || t === 'insertLineBreak') {
+          e.preventDefault();
+          if (cell) {
+            const r = Number(cell.dataset.r), c = Number(cell.dataset.c);
+            if (!blk.querySelector(`[data-r="${r + 1}"]`)) tableOp(blk, 'row', blk.querySelector(`[data-r="${r}"][data-c="0"]`));
+            else focusCell(blk, r + 1, c);
+          } else document.execCommand('insertText', false, '\n');
+          return;
+        }
+        if ((t === 'insertFromPaste' || t === 'insertFromDrop') && cell) {
+          e.preventDefault();
+          const text = (e.dataTransfer && e.dataTransfer.getData('text/plain')) || '';
+          document.execCommand('insertText', false, text.replace(/\s*\n\s*/g, ' '));
+        }
+        if (t === 'historyUndo' || t === 'historyRedo') { e.preventDefault(); history(t === 'historyUndo' ? undo : redo, t === 'historyUndo' ? redo : undo); }
+        return;
+      }
       if (t === 'insertParagraph' || t === 'insertLineBreak') { e.preventDefault(); newline(); return; }
       if (t === 'insertFromPaste' || t === 'insertFromDrop') {
         const text = e.dataTransfer && e.dataTransfer.getData('text/plain');
@@ -350,25 +497,43 @@
         if (c && text != null) edit(c.start, c.end, text.replace(/\r\n?/g, '\n'));
         return;
       }
-      if (t.startsWith('format')) { e.preventDefault(); return; }
       if (t === 'historyUndo') { e.preventDefault(); history(undo, redo); return; }
       if (t === 'historyRedo') { e.preventDefault(); history(redo, undo); return; }
       const c = getCaret();
       if (!c) return;
-      // A selection that crosses a picture, or deleting into one: do it on the text ourselves.
-      const crosses = items.some((it, i) => it.kind === 'block' && i !== active && c.start <= it.start + itemLen(it) && c.end >= it.start && c.end !== c.start);
+      // A selection that covers a table or diagram: do it on the text ourselves.
+      const crosses = items.some((it) => it.kind === 'block' && c.start <= it.start + itemLen(it) && c.end >= it.start && c.end !== c.start);
       if (crosses && (t.startsWith('delete') || t.startsWith('insert'))) {
         e.preventDefault();
         edit(c.start, c.end, t.startsWith('insert') ? (e.data || '') : '');
         return;
       }
-      if (c.start === c.end && t === 'deleteContentBackward') {
-        const prev = items.find((it, i) => it.kind === 'block' && i !== active && it.start + itemLen(it) + 1 === c.start);
-        if (prev) { e.preventDefault(); render(prev.start + itemLen(prev)); setCaret(prev.start + itemLen(prev)); }
+      if (c.start === c.end && (t === 'deleteContentBackward' || t === 'deleteContentForward')) {
+        const s = window.getSelection();
+        const line = topChild(s.focusNode);
+        const back = t === 'deleteContentBackward';
+        const nextTo = line && (back ? line.previousSibling : line.nextSibling);
+        const atEdge = back ? c.start === childStart(line) : c.start === childStart(line) + lineText(line).length;
+        if (nextTo && nextTo._lvSrc != null && atEdge) {
+          e.preventDefault();                                    // never merge text into a table or diagram
+          if (!lineText(line)) { const ls = childStart(line); edit(back ? ls - 1 : ls, back ? ls : ls + 1, '', back ? ls - 1 : ls); }
+        }
       }
     });
 
     el.addEventListener('input', (e) => {
+      const blk = blockOf(e.target);
+      if (blk) {
+        if (blk._lvType === 'table') {
+          setBlockText(blk, tableText(readTable(blk)));
+          const cell = e.target.closest('[data-r]');
+          if (cell && !composing && !e.isComposing) restyleCell(cell);
+        } else if (blk._lvType === 'code') {
+          const lines = blk._lvSrc.split('\n');
+          setBlockText(blk, [lines[0], blk.querySelector('code').textContent, lines[lines.length - 1]].join('\n'));
+        }
+        return;
+      }
       const next = serialize();
       if (next !== src) {
         if (Date.now() - lastPush > 900) undo.push({ src, caret: lastCaret });
@@ -379,16 +544,18 @@
       }
       if (composing || e.isComposing) return;
       const c = getCaret();
-      render(c ? c.start : null);
+      render();
       if (c) setCaret(c.start, c.end);
     });
     el.addEventListener('compositionstart', () => { composing = true; });
-    el.addEventListener('compositionend', () => {
+    el.addEventListener('compositionend', (e) => {
       composing = false;
+      const blk = blockOf(e.target);
+      if (blk) { const cell = e.target.closest && e.target.closest('[data-r]'); if (cell) restyleCell(cell); return; }
       const next = serialize();
       if (next !== src) { src = next; toTextarea(); }
       const c = getCaret();
-      render(c ? c.start : null);
+      render();
       if (c) setCaret(c.start, c.end);
     });
 
@@ -396,8 +563,27 @@
       const mod = e.ctrlKey || e.metaKey;
       if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); history(e.shiftKey ? redo : undo, e.shiftKey ? undo : redo); return; }
       if (mod && !e.altKey && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); history(redo, undo); return; }
-      if (mod && !e.altKey && !e.shiftKey && /^[biu]$/i.test(e.key)) { e.preventDefault(); if (onShortcut && !readOnly) onShortcut(e.key.toLowerCase() === 'b' ? 'bold' : e.key.toLowerCase() === 'i' ? 'italic' : ''); return; }
-      if (e.key === 'Tab' && !mod && !e.altKey && !readOnly) {
+      if (mod && !e.altKey && !e.shiftKey && /^[biu]$/i.test(e.key)) {
+        e.preventDefault();
+        if (onShortcut && editable() && !blockOf(e.target)) onShortcut(e.key.toLowerCase() === 'b' ? 'bold' : e.key.toLowerCase() === 'i' ? 'italic' : '');
+        return;
+      }
+      const blk = blockOf(e.target);
+      if (blk) {
+        const cell = e.target.closest && e.target.closest('[data-r]');
+        if (cell && e.key === 'Tab') {
+          e.preventDefault();
+          const cells = [...blk.querySelectorAll('[data-r]')];
+          const i = cells.indexOf(cell) + (e.shiftKey ? -1 : 1);
+          if (i >= cells.length) tableOp(blk, 'row', blk.querySelector(`[data-r="${cell.dataset.r}"][data-c="0"]`));
+          else if (i >= 0) { cells[i].focus(); caretTo(cells[i], cells[i].textContent.length); }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          leaveBlock(blk, true);
+        }
+        return;
+      }
+      if (e.key === 'Tab' && !mod && !e.altKey && editable()) {
         e.preventDefault();
         const c = getCaret();
         if (!c) return;
@@ -410,85 +596,149 @@
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !mod) {
         const s = window.getSelection();
         const top = s && s.focusNode ? topChild(s.focusNode) : null;
-        const sib = top && (e.key === 'ArrowDown' ? top.nextSibling : top.previousSibling);
+        const down = e.key === 'ArrowDown';
+        let sib = top && (down ? top.nextSibling : top.previousSibling);
         if (sib && sib._lvSrc != null) {
           e.preventDefault();
-          const idx = items.findIndex((it, i) => it.kind === 'block' && i !== active && it.lines.join('\n') === sib._lvSrc && offsetOf(el, [...el.childNodes].indexOf(sib)) === it.start);
-          const it = items[idx];
-          if (it) { const pos = e.key === 'ArrowDown' ? it.start : it.start + itemLen(it); render(pos); setCaret(pos); }
+          if (sib._lvType === 'table' || sib._lvType === 'code') {
+            const target = sib._lvType === 'table' ? sib.querySelector(down ? '[data-r="0"][data-c="0"]' : 'tbody tr:last-child [data-r]') || sib.querySelector('[data-r]') : sib.querySelector('code');
+            if (target) { target.focus(); caretTo(target, down ? 0 : target.textContent.length); }
+            return;
+          }
+          while (sib && sib._lvSrc != null) sib = down ? sib.nextSibling : sib.previousSibling;
+          if (sib) setCaret(down ? childStart(sib) : childStart(sib) + lineText(sib).length);
         }
       }
     });
+    // Leave a table or code block: put the caret on the line after (or before) it, making one if needed.
+    function leaveBlock(blk, after) {
+      const start = childStart(blk);
+      const end = start + blk._lvSrc.length;
+      el.focus({ preventScroll: true });
+      if (after) {
+        if (end >= src.length) edit(src.length, src.length, '\n');
+        else setCaret(end + 1);
+      } else if (start === 0) edit(0, 0, '\n', 0);
+      else setCaret(start - 1);
+    }
 
-    // Tap a picture (table/diagram) to edit its text; tick checkboxes; Ctrl/Cmd+click opens links.
     el.addEventListener('mousedown', (e) => {
+      const btn = e.target.closest('.lv-bar button');
+      if (btn) {
+        e.preventDefault();
+        const blk = btn.closest('.lv-blk');
+        const t = btn.dataset.t;
+        if (t === 'remove') return removeBlock(blk);
+        if (blk._lvType === 'table') {
+          const s = window.getSelection();
+          const cell = s.focusNode && blk.contains(s.focusNode) ? (s.focusNode.nodeType === 1 ? s.focusNode : s.focusNode.parentElement).closest('[data-r]') : blk._lvLastCell;
+          return tableOp(blk, t, cell && blk.contains(cell) ? cell : null);
+        }
+        const start = childStart(blk);
+        if (onBlockAction) onBlockAction(t, { start, end: start + blk._lvSrc.length, text: blk._lvSrc });
+        return;
+      }
       const cb = e.target.closest('.lv-cb');
       if (cb) {
         e.preventDefault();
-        if (readOnly && !(canToggle && canToggle())) return;
+        if (!editable() && !(canToggle && canToggle())) return;
         const line = topChild(cb);
-        const at = offsetOf(el, [...el.childNodes].indexOf(line)) + Number(cb.dataset.col) + 1;
+        const at = childStart(line) + Number(cb.dataset.col) + 1;
         const ch = src[at];
         if (ch !== ' ' && ch !== 'x' && ch !== 'X') return;
         const keep = getCaret();
         remember(true);
         src = src.slice(0, at) + (ch === ' ' ? 'x' : ' ') + src.slice(at + 1);
         toTextarea();
-        render(keep ? keep.start : null);
+        render();
         if (keep && document.activeElement === el) setCaret(keep.start, keep.end);
         return;
       }
       const link = e.target.closest('.lv-a');
       if (link && (e.ctrlKey || e.metaKey)) { e.preventDefault(); window.open(link.dataset.href, '_blank', 'noopener'); return; }
-      const blk = e.target.closest('.lv-blk');
-      if (blk && !readOnly) {
-        if (e.target.closest('a, input, button, summary')) return;
+      const dblk = e.target.closest('.lv-dblk');
+      if (dblk) {
+        if (e.target.closest('a')) return;
         e.preventDefault();
-        const idx = [...el.childNodes].indexOf(blk);
-        const start = offsetOf(el, idx);
-        const it = items.find((x) => x.kind === 'block' && x.start === start);
-        if (!it) return;
-        el.focus({ preventScroll: true });
-        const r = blk.getBoundingClientRect();
-        const pos = e.clientY > r.top + r.height / 2 ? it.start + itemLen(it) : it.start + it.lines[0].length;
-        render(pos);
-        setCaret(pos);
+        el.querySelectorAll('.lv-sel').forEach((x) => { if (x !== dblk) x.classList.remove('lv-sel'); });
+        dblk.classList.toggle('lv-sel');
+        return;
+      }
+      el.querySelectorAll('.lv-sel').forEach((x) => x.classList.remove('lv-sel'));
+      // Tapping the empty space below a final table/diagram (or above a first one) makes a line to type on.
+      if (e.target === el && editable()) {
+        const first = el.firstChild, last = el.lastChild;
+        if (last && last._lvSrc != null && e.clientY > last.getBoundingClientRect().bottom) { e.preventDefault(); edit(src.length, src.length, '\n'); }
+        else if (first && first._lvSrc != null && e.clientY < first.getBoundingClientRect().top) { e.preventDefault(); edit(0, 0, '\n', 0); }
       }
     });
+    el.addEventListener('focusin', (e) => { const cell = e.target.closest && e.target.closest('[data-r]'); if (cell) { const b = blockOf(cell); if (b) b._lvLastCell = cell; } });
 
-    // Leaving an opened table/diagram turns it back into a picture.
-    let selTimer = 0;
     document.addEventListener('selectionchange', () => {
-      if (document.activeElement !== el || composing) return;
-      clearTimeout(selTimer);
-      selTimer = setTimeout(() => {
-        const c = getCaret();
-        if (!c) return;
-        lastCaret = c;
-        let want = -1;
-        items.forEach((it, i) => { if (it.kind === 'block' && c.start >= it.start && c.start <= it.start + itemLen(it)) want = i; });
-        if (want !== active) { render(c.start); setCaret(c.start, c.end); }
-      }, 120);
-    });
-    el.addEventListener('blur', () => {
-      setTimeout(() => {
-        if (document.activeElement === el || active < 0) return;
-        render(null);
-      }, 150);
+      if (!el.contains(document.activeElement) && document.activeElement !== el) return;
+      const c = getCaret();
+      if (c) lastCaret = c;
     });
 
-    render(null);
+    render();
+
+    // ---------- For the AI: type into the note with a visible cursor ----------
+    const hl = (typeof Highlight === 'function' && window.CSS && CSS.highlights) ? CSS.highlights : null;
+    function rangeFor(start, end) {
+      const a = pointAt(start), b = pointAt(end);
+      const r = document.createRange();
+      try { r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); } catch (e) { return null; }
+      return r;
+    }
 
     return {
       el,
-      // The caret as textarea offsets, so the toolbar's formatting buttons can work on the textarea.
       caret: () => getCaret() || lastCaret,
-      focusAt(start, end) { src = textarea.value; el.focus({ preventScroll: true }); render(start); setCaret(start, end); },
-      setReadOnly(v) { readOnly = !!v; el.contentEditable = v ? 'false' : 'true'; el.classList.toggle('lv-readonly', !!v); },
-      refresh() { src = textarea.value; render(null); },
-      remember: () => remember(true)
+      focusAt(start, end) { src = textarea.value; el.focus({ preventScroll: true }); render(); setCaret(start, end); },
+      setReadOnly(v) {
+        if (readOnly === !!v) return;
+        readOnly = !!v;
+        el.contentEditable = editable() ? 'true' : 'false';
+        el.classList.toggle('lv-readonly', readOnly);
+        el.innerHTML = '';
+        render();
+      },
+      // While the AI types, the person can watch but not type.
+      setLocked(v) {
+        locked = !!v;
+        el.contentEditable = editable() ? 'true' : 'false';
+        el.classList.toggle('lv-ai', locked);
+      },
+      refresh() { src = textarea.value; render(); },
+      remember: () => remember(true),
+      text: () => src,
+      // Change the text without moving the person's caret (used by the AI typing).
+      splice(start, end, text) {
+        src = src.slice(0, start) + text + src.slice(end);
+        toTextarea();
+        render();
+      },
+      // Where a text offset is on screen (for the AI cursor).
+      rectAt(pos) {
+        const p = pointAt(Math.max(0, Math.min(pos, src.length)));
+        const r = document.createRange();
+        try { r.setStart(p.node, p.offset); r.collapse(true); } catch (e) { return null; }
+        let rect = r.getClientRects()[0];
+        if (!rect || (!rect.height && !rect.width)) {
+          const n = p.node.nodeType === 3 ? p.node.parentElement : p.node === el ? el.childNodes[Math.max(0, p.offset - 1)] : p.node;
+          const box = n && n.getBoundingClientRect ? n.getBoundingClientRect() : el.getBoundingClientRect();
+          rect = { left: box.left + (p.node === el && p.offset > 0 ? 0 : 0), top: p.node === el && p.offset > 0 ? box.bottom - 22 : box.top, height: Math.min(box.height || 22, 26) };
+        }
+        return { left: rect.left, top: rect.top, height: rect.height || 22 };
+      },
+      highlight(start, end) {
+        if (!hl) return;
+        if (start == null) { hl.delete('ai-edit'); return; }
+        const r = rangeFor(start, end);
+        if (r) hl.set('ai-edit', new Highlight(r));
+      }
     };
   }
 
-  window.NotesLiveEditor = { create, styleLine, parse };
+  window.NotesLiveEditor = { create, styleLine, parse, parseTable, tableText };
 })();
