@@ -26,13 +26,16 @@
         ['notes', 'Notes', (r) => ({ title: r.title, sub: r.snippet, meta: `${r.owner ? `${r.owner} · ` : ''}${when(r.when)}` })],
         ['chats', 'Group chats', (r) => ({ title: `${r.user} in ${r.roomName}`, sub: r.snippet, meta: when(r.when) })],
         ['events', 'Calendar', (r) => ({ title: r.title, sub: r.snippet, meta: when(r.when) })],
-        ['meetings', 'Meetings', (r) => ({ title: r.title, sub: r.snippet, meta: when(r.when) })]
+        ['meetings', 'Meetings', (r) => ({ title: r.title, sub: r.snippet, meta: when(r.when) })],
+        ['videos', 'Content board', (r) => ({ title: r.title, sub: r.snippet, meta: when(r.when) })]
     ];
 
-    const ICONS = { notes: 'notebook-pen', chats: 'messages-square', events: 'calendar', meetings: 'video' };
+    const ICONS = { notes: 'notebook-pen', chats: 'messages-square', events: 'calendar', meetings: 'video', videos: 'clapperboard' };
     function show(data, q) {
         $('status').textContent = data.total ? `${data.total} result${data.total === 1 ? '' : 's'}` : 'Nothing found';
-        $('results').innerHTML = GROUPS.map(([key, label, fmt]) => {
+        // A question gets a shortcut to the AI, which answers from all your notes.
+        const ask = q && q.trim().split(/\s+/).length >= 3 ? `<a class="hit sr-ask" href="/notes/?ask=${encodeURIComponent(q.trim())}"><span class="hit-main"><span class="hit-title"><i data-lucide="sparkles" class="w-4 h-4" style="display:inline;vertical-align:-3px;margin-right:6px"></i>Ask the AI: “${esc(q.trim())}”</span><span class="hit-sub">Answers from all your notes, with links</span></span><i data-lucide="chevron-right" class="hit-chev"></i></a>` : '';
+        $('results').innerHTML = ask + GROUPS.map(([key, label, fmt]) => {
             const list = data[key] || [];
             if (!list.length) return '';
             return `<section class="sr-group ch-enter"><div class="sr-head"><span class="sr-ic sr-ic--${key}"><i data-lucide="${ICONS[key]}" class="w-4 h-4"></i></span><h2>${label}</h2><span class="ch-badge ch-badge--muted">${list.length}</span></div><div class="sr-list">${list.map((r) => {

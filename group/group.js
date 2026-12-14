@@ -1559,6 +1559,7 @@
             items += item('star', 'star', starred ? 'Remove star' : 'Star (save)');
         }
         if (m.text) items += item('copy', 'copy', 'Copy text');
+        if (window.GroupToNotes && !pendingMsg) items += window.GroupToNotes.menuItems(m);
         if (window.GroupExtras && window.GroupExtras.menuItems && !pendingMsg) items += window.GroupExtras.menuItems(m);
         if (canDelete(m)) items += item('delete', 'trash-2', pendingMsg ? 'Discard' : 'Delete', 'danger');
         html += `<div class="menu-items">${items}</div>`;
@@ -2265,6 +2266,7 @@
                 case 'react': closeActions(); toggleReaction(id, t.dataset.emoji); break;
                 case 'react-more': expandMenuEmoji(); break;
                 case 'copy': { closeActions(); const m = findMessage(id); if (m) copyText(m.text || ''); break; }
+                case 'to-note': case 'to-task': { closeActions(); const m = findMessage(id); if (m && window.GroupToNotes) window.GroupToNotes.open(act === 'to-task' ? 'task' : 'save', m, ROOM); break; }
                 case 'delete': closeActions(); askDelete(id); break;
                 case 'retry': closeActions(); retryPending(id); break;
                 case 'pin': closeActions(); pinMessage(id); break;

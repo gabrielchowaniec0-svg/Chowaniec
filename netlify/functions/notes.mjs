@@ -13,7 +13,8 @@
 //   GET    /.netlify/functions/notes?upcoming=1  -> { zone, items: [{ kind, at, label, noteId, noteTitle }] }  (home "Coming up")
 // Reminders (⏰ lines) and countdowns inside notes are kept up to date on every save (../lib/note-reminders.mjs).
 // Permission rules live in ../lib/notes-store.mjs.
-import { getUser, json } from '../lib/auth.mjs';
+import { getUser, json, resolveName, familyNames } from '../lib/auth.mjs';
+import { getStore } from '@netlify/blobs';
 import {
   ID_PATTERN, MAX_MARKDOWN, store, canView, canEdit, canDelete, summary, readNote, listVisible, createNote, writeNote, toggleTask
 } from '../lib/notes-store.mjs';
@@ -26,6 +27,39 @@ async function keepVersion(note, user, via) {
   try { await recordVersion(note, user.name, via); } catch (e) { console.error('Version save failed:', e.message); }
 }
 const mayManage = (user, note) => note.owner === user.name || !!user.host;
+
+// "@Nicole" written in a note pings Nicole (once per note per 30 minutes, so autosave doesn't spam her).
+const mentionStore = () => getStore({ name: 'note-mentions', consistency: 'strong' });
+async function mentionPush(user, oldNote, newNote) {
+  try {
+    const tagsIn = (md) => {
+      const out = new Map();
+      let fence = false;
+      String(md || '').split('\n').forEach((line) => {
+        if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
+        if (fence) return;
+        for (const m of line.matchAll(/@([\p{L}][\p{L}\p{N}_-]*)/gu)) {
+          const names = /^(family|everyone|all)$/i.test(m[1]) ? familyNames() : [resolveName(m[1])].filter(Boolean);
+          names.forEach((n) => { if (!out.has(n)) out.set(n, line); });
+        }
+      });
+      return out;
+    };
+    const before = tagsIn(oldNote && oldNote.markdown), after = tagsIn(newNote.markdown);
+    const fresh = [...after.entries()].filter(([n, line]) => n !== user.name && canView({ name: n }, newNote) && before.get(n) !== line);
+    if (!fresh.length) return;
+    const key = `m/${newNote.id}`;
+    const seen = (await mentionStore().get(key, { type: 'json' })) || {};
+    const now = Date.now();
+    for (const [name, line] of fresh) {
+      if (seen[name] && now - seen[name] < 30 * 60 * 1000) continue;
+      seen[name] = now;
+      const text = line.replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, '').replace(/⏰\s*\S+\s+\S+/, '').replace(/[*_`#>]/g, '').trim();
+      await sendPush([name], { title: `${user.name} mentioned you in “${newNote.title}”`.slice(0, 110), body: text.slice(0, 180), url: `/notes/?id=${newNote.id}`, tag: `note-m-${newNote.id}` }, { kind: 'other' });
+    }
+    await mentionStore().setJSON(key, seen);
+  } catch (e) { console.error('Mention push failed:', e.message); }
+}
 
 async function syncReminders(note) {
   try { await syncNoteReminders(note); } catch (e) { console.error('Note reminders sync failed:', e.message); }
@@ -118,6 +152,7 @@ export default async (req) => {
     await announceShare(user, [], created.note);
     await syncReminders(created.note);
     await keepVersion(created.note, user, 'create');
+    await mentionPush(user, null, created.note);
     return json(200, created);
   }
 
@@ -130,6 +165,21 @@ export default async (req) => {
       try {
         return json(200, { comments: await changeComment(user, found.note, { commentId: String(body.commentId || ''), resolved: !!body.resolved, remove: body.action === 'comment-delete' }, mayManage(user, found.note)) });
       } catch (e) { return json(e.status || 500, { error: e.message }); }
+    }
+    if (body.action === 'append') {
+      // Adds a line (or a few) at the end of the note — from chat ("Save to a note", "Make a task") and the like.
+      const add = String(body.text || '').replace(/\r\n?/g, '\n').trim().slice(0, 8000);
+      if (!add) return json(400, { error: 'Nothing to add.' });
+      if (!canEdit(user, found.note)) return json(403, { error: 'You can\'t edit this note.' });
+      for (let i = 0; i < 4; i++) {
+        const cur = i ? await readNote(id) : found;
+        const md = String(cur.note.markdown || '').replace(/\s+$/, '');
+        const joiner = !md ? '' : /^(- \[[ xX]\]|[-*] )/.test(add) && /\n\s*([-*+]|\d+[.)]) [^\n]*$/.test('\n' + md) ? '\n' : '\n\n';
+        const result = await writeNote(user, cur, { markdown: md + joiner + add + '\n' });
+        if (result.error) return json(result.status || 403, { error: result.error });
+        if (!result.conflict) { await syncReminders(result.note); await keepVersion(result.note, user, 'edit'); await mentionPush(user, cur.note, result.note); return json(200, result); }
+      }
+      return json(409, { error: 'Someone else is editing this note. Try again.' });
     }
     if (body.action === 'toggle') {
       const result = await toggleTask(user, id, { index: Number(body.index), checked: !!body.checked, text: body.text });
@@ -147,6 +197,7 @@ export default async (req) => {
     if (result.conflict) return json(409, { error: 'Someone else changed this note. Reload to see their changes.' });
     await syncReminders(result.note);
     await keepVersion(result.note, user, body.approve !== undefined ? 'approve' : String(body.via || 'edit'));
+    await mentionPush(user, found.note, result.note);
     return json(200, result);
   }
 

@@ -294,6 +294,9 @@
                                     <button type="button" role="menuitem" data-action="copy-link" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black disabled:opacity-40 disabled:pointer-events-none">
                                         <i data-lucide="link" class="w-4 h-4 text-gray-400"></i> Copy link
                                     </button>
+                                    <button type="button" role="menuitem" data-action="send-chat" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
+                                        <i data-lucide="send" class="w-4 h-4 text-gray-400"></i> Send to a chat&hellip;
+                                    </button>
                                     <button type="button" role="menuitem" data-action="copy-markdown" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
                                         <i data-lucide="copy" class="w-4 h-4 text-gray-400"></i> Copy Markdown
                                     </button>
@@ -443,6 +446,22 @@
     <div id="ai-typing" role="status" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 sm:bottom-8 z-[65] items-center gap-3 bg-black text-white rounded-full pl-4 pr-1.5 py-1.5 shadow-xl text-xs font-medium">
         <span class="ai-dot"></span>AI is typing&hellip;
         <button type="button" data-action="ai-stop" class="min-h-[36px] px-3 rounded-full bg-white/15 hover:bg-white/25">Finish now</button>
+    </div>
+
+    <!-- Send a note to a chat -->
+    <div id="chat-modal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-gray-100 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-start gap-4">
+                <div><span class="text-[10px] font-mono uppercase tracking-widest text-gray-400 block">Share</span><h3 class="text-xl font-serif text-black">Send to a chat</h3></div>
+                <button type="button" data-close="chat-modal" title="Close" class="w-10 h-10 -mr-2 -mt-2 flex items-center justify-center text-gray-400 hover:text-black"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="text-xs font-mono">
+                <label for="chat-msg" class="block text-gray-400 uppercase tracking-widest mb-1.5">Message (optional)</label>
+                <input id="chat-msg" type="text" maxlength="500" class="w-full min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl px-4 outline-none focus:border-black font-sans text-sm">
+            </div>
+            <div id="chat-rooms" class="space-y-2"></div>
+            <p id="chat-hint" class="text-xs text-gray-400 font-light"></p>
+        </div>
     </div>
 
     <!-- Templates -->
