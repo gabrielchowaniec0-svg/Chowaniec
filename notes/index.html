@@ -146,6 +146,10 @@
         .ai-dot { width: 8px; height: 8px; border-radius: 50%; background: #a78bfa; animation: ai-blink 1s infinite; }
         .ai-old { font-size: 13px; white-space: pre-wrap; color: #b91c1c; text-decoration: line-through; background: #fef2f2; border-radius: 10px; padding: .5rem .75rem; margin-bottom: .5rem; max-height: 9rem; overflow: auto; }
         .ai-new { font-size: 14px; border-left: 3px solid #22c55e; padding-left: .75rem; }
+        .when-chip, .lv .lv-when { display: inline-block; padding: 0 .45em; border-radius: 999px; background: #fff7ed; color: #c2410c; font-weight: 600; font-size: .9em; white-space: nowrap; }
+        .lv .lv-when { font-size: 0; cursor: pointer; padding: 0; vertical-align: baseline; }
+        .lv .lv-when::after { content: attr(data-label); font-size: 13px; padding: 1px 8px; border-radius: 999px; background: #fff7ed; color: #c2410c; }
+        .at-chip, .lv .lv-at { color: #6d28d9; font-weight: 600; }
         .md-preview { font-size: 15px; line-height: 1.7; color: var(--text-2); overflow-wrap: anywhere; }
         .md-preview > *:first-child { margin-top: 0; }
         .md-preview > *:last-child { margin-bottom: 0; }
@@ -353,6 +357,7 @@
                                     <button type="button" data-format="checklist" title="Checklist" class="fmt-btn shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-black disabled:opacity-30 disabled:pointer-events-none"><i data-lucide="list-checks" class="w-4 h-4"></i></button>
                                     <button type="button" data-format="table" title="Insert table" class="fmt-btn shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-black disabled:opacity-30 disabled:pointer-events-none"><i data-lucide="table" class="w-4 h-4"></i></button>
                                     <button type="button" data-format="link" title="Link" class="fmt-btn shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-black disabled:opacity-30 disabled:pointer-events-none"><i data-lucide="link" class="w-4 h-4"></i></button>
+                                    <button type="button" data-format="remind" title="Add a reminder" class="fmt-btn shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-black disabled:opacity-30 disabled:pointer-events-none"><i data-lucide="alarm-clock" class="w-4 h-4"></i></button>
                                 </div>
                             </div>
 
@@ -384,6 +389,41 @@
     <div id="ai-typing" role="status" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 sm:bottom-8 z-[65] items-center gap-3 bg-black text-white rounded-full pl-4 pr-1.5 py-1.5 shadow-xl text-xs font-medium">
         <span class="ai-dot"></span>AI is typing&hellip;
         <button type="button" data-action="ai-stop" class="min-h-[36px] px-3 rounded-full bg-white/15 hover:bg-white/25">Finish now</button>
+    </div>
+
+    <!-- Reminder Modal -->
+    <div id="remind-modal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-gray-100 space-y-5 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-start gap-4">
+                <div>
+                    <span class="text-[10px] font-mono uppercase tracking-widest text-gray-400 block">In this note</span>
+                    <h3 class="text-xl font-serif text-black">Add a reminder</h3>
+                </div>
+                <button type="button" data-close="remind-modal" title="Close" class="w-10 h-10 -mr-2 -mt-2 flex items-center justify-center text-gray-400 hover:text-black"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="text-xs font-mono space-y-4">
+                <div>
+                    <label for="remind-what" class="block text-gray-400 uppercase tracking-widest mb-1.5">What</label>
+                    <input id="remind-what" type="text" maxlength="200" class="w-full min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl px-4 outline-none focus:border-black font-sans text-sm">
+                </div>
+                <div>
+                    <span class="block text-gray-400 uppercase tracking-widest mb-1.5">Who gets it</span>
+                    <div id="remind-who" class="flex flex-wrap gap-2" role="group" aria-label="Who gets the reminder"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label for="remind-date" class="block text-gray-400 uppercase tracking-widest mb-1.5">Day</label>
+                        <input id="remind-date" type="date" class="w-full min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl px-3 outline-none focus:border-black font-sans text-sm"></div>
+                    <div><label for="remind-time" class="block text-gray-400 uppercase tracking-widest mb-1.5">Time</label>
+                        <input id="remind-time" type="time" class="w-full min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl px-3 outline-none focus:border-black font-sans text-sm"></div>
+                </div>
+                <p class="text-gray-400 font-sans font-light normal-case">It goes in the note as a checklist item. Everyone picked gets a notification at that time, and again every 2 hours (up to 3 times) until it’s ticked off.</p>
+                <p id="remind-error" class="hidden text-red-600 font-sans normal-case" role="alert"></p>
+            </div>
+            <div class="flex gap-3">
+                <button type="button" data-close="remind-modal" class="flex-1 min-h-[44px] py-3 text-xs font-medium text-gray-500 hover:bg-gray-50 rounded-xl transition-colors">Cancel</button>
+                <button type="button" id="remind-submit" class="flex-1 min-h-[44px] py-3 text-xs font-medium bg-black text-white rounded-xl hover:bg-gray-800 transition-all shadow-md flex items-center justify-center gap-2"><i data-lucide="alarm-clock" class="w-4 h-4"></i> Add reminder</button>
+            </div>
+        </div>
     </div>
 
     <!-- Ask AI Modal -->

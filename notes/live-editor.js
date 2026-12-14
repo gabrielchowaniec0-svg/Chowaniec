@@ -14,11 +14,19 @@
   const FENCE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
   const TABLE_ROW = /^\s*\|/;
   const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-  const DIAGRAM_LANGS = /^(diagram|chart|layout|seats|mermaid)$/i;
+  const DIAGRAM_LANGS = /^(diagram|chart|layout|seats|mermaid|countdown)$/i;
 
   // ---------- Inline styling (every source character stays as text, so caret maths is exact) ----------
   const mk = (s) => `<span class="mk">${esc(s)}</span>`;
-  const INLINE = /(`+)([^`]+?)\1|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~(?=\S)([\s\S]+?)~~|\*(?=[^\s*])([^*]+?)\*|(^|[^\p{L}\p{N}_])_(?=[^\s_])([^_]+?)_(?![\p{L}\p{N}])|\[([^\]\n]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<)]+)/u;
+  const INLINE = /(`+)([^`]+?)\1|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~(?=\S)([\s\S]+?)~~|\*(?=[^\s*])([^*]+?)\*|(^|[^\p{L}\p{N}_])_(?=[^\s_])([^_]+?)_(?![\p{L}\p{N}])|\[([^\]\n]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<)]+)|(⏰\s*\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2})|(^|[^\p{L}\p{N}_@])(@[\p{L}][\p{L}\p{N}_-]*)/u;
+
+  // "⏰ 2026-12-19 08:00" -> "Reminder: Sat, Dec 19, 8:00 AM" (shown when you hover or long-press it).
+  function whenTitle(token) {
+    const m = token.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/);
+    if (!m) return '';
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    return '⏰ ' + d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/, (\d+:)/, ' · $1');
+  }
 
   function inline(s) {
     let out = '';
@@ -35,6 +43,8 @@
       else if (m[8] != null) out += esc(m[7]) + mk('_') + `<em>${inline(m[8])}</em>` + mk('_');
       else if (m[9] != null) out += mk('[') + `<a class="lv-a" data-href="${esc(m[10])}">${inline(m[9])}</a>` + mk('](' + m[10] + ')');
       else if (m[11] != null) out += `<a class="lv-a" data-href="${esc(m[11])}">${esc(m[11])}</a>`;
+      else if (m[12] != null) out += `<span class="lv-when" data-label="${esc(whenTitle(m[12]))}" title="Tap to change the reminder">${esc(m[12])}</span>`;
+      else if (m[14] != null) out += esc(m[13]) + `<span class="lv-at">${esc(m[14])}</span>`;
       rest = rest.slice(m.index + m[0].length);
     }
     return out;
@@ -652,6 +662,14 @@
         toTextarea();
         render();
         if (keep && document.activeElement === el) setCaret(keep.start, keep.end);
+        return;
+      }
+      const when = e.target.closest('.lv-when');
+      if (when && editable() && onBlockAction) {
+        e.preventDefault();
+        const line = topChild(when);
+        const start = childStart(line);
+        onBlockAction('remind', { start, end: start + lineText(line).length, text: lineText(line) });
         return;
       }
       const link = e.target.closest('.lv-a');

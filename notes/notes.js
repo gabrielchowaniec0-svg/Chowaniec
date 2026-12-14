@@ -24,6 +24,7 @@
     };
 
     const RAW_KEY = 'chowaniec_notes_raw';
+    try { window.NotesFamilyZone = window.NotesFamilyZone || localStorage.getItem('chowaniec_family_zone') || undefined; } catch (e) { /* ignore */ }
     let live = null;              // the live (formatted) editor; null until started or if it failed to load
     const isRaw = () => { try { return localStorage.getItem(RAW_KEY) === '1'; } catch (e) { return false; } };
 
@@ -107,6 +108,50 @@
             wrap.appendChild(table);
         });
         if (window.NotesDiagrams) window.NotesDiagrams.enhance(el);
+        decorateReminders(el);
+    }
+
+    // "⏰ 2026-12-19 08:00" -> a chip "⏰ Sat, Dec 19 · 8:00 AM"; "@Nicole" -> a name chip.
+    const WHEN_RE = /⏰\s*(\d{4}-\d{2}-\d{2})[ T](\d{1,2}:\d{2})|(^|[^\p{L}\p{N}_@])@([\p{L}][\p{L}\p{N}_-]*)/gu;
+    function whenLabel(date, time) {
+        const zone = window.NotesFamilyZone || 'America/Chicago';
+        const at = window.NotesDiagrams ? window.NotesDiagrams.zonedToUtc(`${date} ${time}`, zone) : NaN;
+        if (!Number.isFinite(at)) return `${date} ${time}`;
+        const d = new Date(at);
+        const fmt = new Intl.DateTimeFormat(undefined, { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d).replace(/, (\d+:)/, ' · $1');
+        return at < Date.now() ? fmt : fmt;
+    }
+    function decorateReminders(el) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+            acceptNode: (t) => (/⏰|@/.test(t.nodeValue) && !t.parentElement.closest('pre, code, a, .when-chip, .at-chip') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
+        });
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach((t) => {
+            const text = t.nodeValue;
+            WHEN_RE.lastIndex = 0;
+            let m, last = 0, changed = false;
+            const frag = document.createDocumentFragment();
+            while ((m = WHEN_RE.exec(text))) {
+                const start = m.index + (m[3] ? m[3].length : 0);
+                frag.appendChild(document.createTextNode(text.slice(last, start)));
+                const chip = document.createElement('span');
+                if (m[1]) {
+                    chip.className = 'when-chip';
+                    chip.textContent = '⏰ ' + whenLabel(m[1], m[2]);
+                    chip.title = 'Reminder';
+                } else {
+                    chip.className = 'at-chip';
+                    chip.textContent = '@' + m[4];
+                }
+                frag.appendChild(chip);
+                last = m.index + m[0].length;
+                changed = true;
+            }
+            if (!changed) return;
+            frag.appendChild(document.createTextNode(text.slice(last)));
+            t.parentNode.replaceChild(frag, t);
+        });
     }
 
     function fileNameFor(title) {
@@ -374,6 +419,8 @@
             state.offline = false;
             Offline.saveList(state.notes);
             Offline.overlayList();
+            if (data.zone) { window.NotesFamilyZone = data.zone; try { localStorage.setItem('chowaniec_family_zone', data.zone); } catch (x) { /* ignore */ } }
+            if (Array.isArray(data.pinned)) { Offline.setPinned(data.pinned); prefetchPinned(data.pinned); }
         } catch (e) {
             const cached = e.status === 0 ? Offline.readList() : null;
             if (cached) {
@@ -388,6 +435,19 @@
             else if (e.status !== 401 && e.status !== 0) toast(e.message, 'error');
         }
         renderList();
+    }
+
+    // Trip notes (anything with a countdown or ⏰ reminders) are downloaded ahead of time, so they open offline.
+    async function prefetchPinned(ids) {
+        for (const id of ids.slice(0, 15)) {
+            const s = state.notes.find((n) => n.id === id);
+            const cached = Offline.readNote(id);
+            if (!s || (cached && cached.note.updatedAt === s.updatedAt) || Offline.queuedFor({ id })) continue;
+            try {
+                const data = await api(`${API}?id=${encodeURIComponent(id)}`);
+                if (data && data.note) Offline.saveNote(data.note, data.etag);
+            } catch (e) { if (e.status === 0) return; }
+        }
     }
 
     function upsertSummary(note) {
@@ -418,6 +478,9 @@
         const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
         const drop = (k) => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } };
 
+        const pinKey = () => `chowaniec_notes_pinned_${who()}`;
+        function setPinned(ids) { write(pinKey(), Array.isArray(ids) ? ids : []); }
+        function pinned() { const v = read(pinKey(), []); return Array.isArray(v) ? v : []; }
         function saveList(notes) { write(listKey(), { at: Date.now(), notes }); }
         function readList() { const v = read(listKey(), null); return v && Array.isArray(v.notes) ? v : null; }
 
@@ -430,7 +493,8 @@
             const ids = Object.keys(index).sort((a, b) => index[b] - index[a]);
             // Never evict a note with an offline edit waiting.
             const waiting = outbox();
-            ids.slice(NOTE_CACHE_MAX).forEach((id) => { if (!waiting[id]) { drop(noteKey(id)); delete index[id]; } });
+            const keep = new Set(pinned());       // trip notes (countdowns, reminders) are always kept for offline
+            ids.slice(NOTE_CACHE_MAX).forEach((id) => { if (!waiting[id] && !keep.has(id)) { drop(noteKey(id)); delete index[id]; } });
             try { localStorage.setItem(noteKey(note.id), json); } catch (e) {
                 const oldest = Object.keys(index).filter((id) => id !== note.id && !waiting[id]).sort((a, b) => index[a] - index[b]).slice(0, 5);
                 oldest.forEach((id) => { drop(noteKey(id)); delete index[id]; });
@@ -572,7 +636,7 @@
             }
         }
 
-        return { saveList, readList, saveNote, readNote, queue, queuedFor, overlayList, flush, outbox };
+        return { saveList, readList, saveNote, readNote, queue, queuedFor, overlayList, flush, outbox, setPinned, pinned };
     })();
 
     // --- PANES / LAYOUT ---
@@ -610,6 +674,7 @@
                 onShortcut: (kind) => { if (kind) applyFormat(kind); },
                 onBlockAction: (what, blk) => {
                     if (what === 'ai') return openAsk('ask', blk);
+                    if (what === 'remind') return openRemind(blk);
                     if (what === 'raw') {
                         try { localStorage.setItem(RAW_KEY, '1'); } catch (e) { /* storage blocked */ }
                         applyRaw();
@@ -1275,6 +1340,7 @@
     function applyFormat(kind) {
         const ta = $('note-body');
         if (!state.current || !canEdit(state.current) || ta.readOnly) return;
+        if (kind === 'remind') return openRemind();
         if (state.view === 'preview') { state.view = 'edit'; applyView(); }
         if (live && !isRaw()) {
             // Do the change on the textarea at the live editor's caret, then show it in the live editor again.
@@ -1543,6 +1609,82 @@
                 aiButton('ai-discard', 'Discard', 'x', false);
         }
         icons();
+    }
+
+    // --- REMINDERS ---
+    function openRemind(existing) {
+        const ta = $('note-body');
+        const c = existing ? { start: existing.start, end: existing.end } : live && !isRaw() ? live.caret() : { start: ta.selectionStart, end: ta.selectionEnd };
+        const text = $('note-body').value;
+        const at = c ? c.end : text.length;
+        state.remind = { at, who: [state.user.name] };
+        if (existing) {
+            // Change a reminder that's already there: fill the form from its line.
+            const line = existing.text;
+            const w = line.match(/⏰\s*(\d{4}-\d{2}-\d{2})[ T](\d{1,2}:\d{2})/);
+            const people = window.chowaniecPeople ? window.chowaniecPeople() : [];
+            const tags = [...line.matchAll(/@([\p{L}][\p{L}\p{N}_-]*)/gu)].map((m) => m[1].toLowerCase());
+            const alias = { vicky: 'Victoria', gabe: 'Gabriel', lily: 'Liliana', mimi: 'Amelia', emilka: 'Emilia', pawlik: 'Emilia' };
+            state.remind.who = people.filter((p) => tags.includes(p.toLowerCase()) || tags.some((t) => alias[t] === p));
+            if (!state.remind.who.length) state.remind.who = [state.user.name];
+            state.remind.replaceLine = [existing.start, existing.end];
+            state.remind.keepBox = (line.match(/^\s*[-*+]\s+\[([ xX])\]/) || [])[1] || ' ';
+            $('remind-what').value = line.replace(/^\s*[-*+]\s+(\[[ xX]\]\s+)?/, '').replace(/⏰\s*\S+\s+\S+/, '').replace(/@[\p{L}][\p{L}\p{N}_-]*\s*/gu, '').trim();
+            $('remind-date').value = w ? w[1] : '';
+            $('remind-time').value = w ? w[2].padStart(5, '0') : '';
+            $('remind-error').classList.add('hidden');
+            renderRemindWho();
+            showModal('remind-modal');
+            return;
+        }
+        // Prefill "what" with the current line's text, if it's a plain item without a time yet.
+        const ls = text.lastIndexOf('\n', at - 1) + 1, le = text.indexOf('\n', at) === -1 ? text.length : text.indexOf('\n', at);
+        const line = text.slice(ls, le);
+        state.remind.replaceLine = !line.includes('⏰') && /^\s*[-*+]\s+(\[[ xX]\]\s+)?\S/.test(line) ? [ls, le] : null;
+        $('remind-what').value = state.remind.replaceLine ? line.replace(/^\s*[-*+]\s+(\[[ xX]\]\s+)?/, '') : '';
+        const d = new Date(Date.now() + 3600000);
+        $('remind-date').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        $('remind-time').value = `${String(d.getHours()).padStart(2, '0')}:00`;
+        $('remind-error').classList.add('hidden');
+        renderRemindWho();
+        showModal('remind-modal');
+        setTimeout(() => $('remind-what').focus(), 50);
+    }
+    function renderRemindWho() {
+        const all = window.chowaniecPeople ? window.chowaniecPeople() : [state.user.name];
+        $('remind-who').innerHTML = all.map((name) => {
+            const on = state.remind.who.includes(name);
+            return `<button type="button" data-remind-person="${escapeHtml(name)}" aria-pressed="${on}" class="min-h-[40px] px-4 rounded-full border text-xs font-medium font-sans ${on ? 'bg-black text-white border-black' : 'bg-white text-gray-600 border-gray-200 hover:border-black'}">${escapeHtml(name === state.user.name ? name + ' (me)' : name)}</button>`;
+        }).join('');
+    }
+    function submitRemind() {
+        const r = state.remind;
+        const what = $('remind-what').value.replace(/\s+/g, ' ').trim();
+        const date = $('remind-date').value, time = $('remind-time').value;
+        const err = (m) => { $('remind-error').textContent = m; $('remind-error').classList.remove('hidden'); };
+        if (!what) return err('Say what the reminder is for.');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return err('Pick a day and a time.');
+        if (!r.who.length) return err('Pick at least one person.');
+        const line = `- [${r.keepBox || ' '}] ${r.who.map((n) => '@' + n.split(' ')[0]).join(' ')} ${what} ⏰ ${date} ${time}`;
+        hideModal('remind-modal');
+        const ta = $('note-body');
+        const text = ta.value;
+        let start, end, insert;
+        if (r.replaceLine) { [start, end] = r.replaceLine; insert = line; }
+        else {
+            const le = text.indexOf('\n', r.at) === -1 ? text.length : text.indexOf('\n', r.at);
+            const lineText = text.slice(text.lastIndexOf('\n', r.at - 1) + 1, le);
+            start = end = le;
+            insert = (text.length ? (lineText.trim() ? '\n' : '') : '') + line;
+            if (!lineText.trim() && text.length) { start = text.lastIndexOf('\n', r.at - 1) + 1; end = le; }
+        }
+        if (live && !isRaw()) live.remember();
+        ta.setRangeText(insert, start, end, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        if (live && !isRaw()) live.focusAt(start + insert.length);
+        markDirty();
+        renderPreview();
+        toast(`Reminder added for ${r.who.join(', ')}`);
     }
 
     // --- AI EDITING: plan each change against the current text, then type it in with a visible AI cursor ---
@@ -1840,6 +1982,16 @@
             const btn = document.querySelector('[data-action="ai-apply-edits"]');
             if (btn) { btn.disabled = !n; btn.lastChild.textContent = n ? `Apply ${n === 1 ? 'change' : n + ' changes'}` : 'Nothing to apply'; }
         });
+
+        $('remind-submit').addEventListener('click', submitRemind);
+        $('remind-who').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-remind-person]');
+            if (!b || !state.remind) return;
+            const name = b.dataset.remindPerson;
+            state.remind.who = state.remind.who.includes(name) ? state.remind.who.filter((n) => n !== name) : [...state.remind.who, name];
+            renderRemindWho();
+        });
+        $('remind-what').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitRemind(); } });
 
         $('btn-raw').addEventListener('click', () => {
             try { localStorage.setItem(RAW_KEY, isRaw() ? '0' : '1'); } catch (e) { /* storage blocked */ }
