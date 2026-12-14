@@ -14,7 +14,7 @@
   const FENCE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
   const TABLE_ROW = /^\s*\|/;
   const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-  const DIAGRAM_LANGS = /^(diagram|chart|layout|seats|mermaid|countdown)$/i;
+  const DIAGRAM_LANGS = /^(diagram|chart|layout|seats|mermaid|countdown|agenda)$/i;
 
   // ---------- Inline styling (every source character stays as text, so caret maths is exact) ----------
   const mk = (s) => `<span class="mk">${esc(s)}</span>`;
@@ -676,7 +676,7 @@
       if (link && (e.ctrlKey || e.metaKey)) { e.preventDefault(); window.open(link.dataset.href, '_blank', 'noopener'); return; }
       const dblk = e.target.closest('.lv-dblk');
       if (dblk) {
-        if (e.target.closest('a')) return;
+        if (e.target.closest('a, .dg-interactive button')) return;
         e.preventDefault();
         el.querySelectorAll('.lv-sel').forEach((x) => { if (x !== dblk) x.classList.remove('lv-sel'); });
         dblk.classList.toggle('lv-sel');

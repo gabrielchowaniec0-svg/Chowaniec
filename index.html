@@ -99,6 +99,7 @@
       .w-sub:first-child { margin-top: 0; }
 
       /* today & next */
+      .task-box { width: 22px; height: 22px; margin: 0 12px 0 12px; border-radius: 7px; border: 2px solid #d1d5db; flex: none; }
       .ev-bday.soon-ic { background: var(--c); }
       #w-soon.w-dayof { border-color: #fdba74; box-shadow: 0 18px 40px -24px rgba(234,88,12,.6); }
       .soon-big { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 2px 6px 12px; }
@@ -327,6 +328,11 @@
             <section class="ch-card ch-enter" id="w-soon" style="--i:0" aria-labelledby="w-soon-h" hidden>
               <div class="ch-card__head"><span class="ch-card__icon" data-ic="clock" style="--c:#ea580c"></span><h2 class="ch-card__title" id="w-soon-h">Coming up</h2>
                 <a class="w-more ch-card__action" id="w-soon-open" href="/notes/">Open note<span data-ic="chevronRight"></span></a></div>
+              <div class="w-body"></div>
+            </section>
+            <section class="ch-card ch-enter" id="w-tasks" style="--i:1" aria-labelledby="w-tasks-h" hidden>
+              <div class="ch-card__head"><span class="ch-card__icon" data-ic="check" style="--c:#16a34a"></span><h2 class="ch-card__title" id="w-tasks-h">My tasks</h2>
+                <a class="w-more ch-card__action" href="/notes/?filter=tasks">All<span data-ic="chevronRight"></span></a></div>
               <div class="w-body"></div>
             </section>
             <section class="ch-card ch-enter" id="w-today" style="--i:1" aria-labelledby="w-today-h">
@@ -772,6 +778,21 @@
         if (stale) drawSoon();
       }
 
+      // My tasks: open checklist items from notes that are mine (just my to-dos, from every note).
+      async function loadTasks() {
+        const data = await api('notes?mytasks=1');
+        const items = data.items || [];
+        const card = $('w-tasks');
+        if (!items.length) { card.hidden = true; return; }
+        card.hidden = false;
+        const now = Date.now();
+        const clean = (t) => esc(String(t).replace(/⏰\s*\S+\s+\S+/, '').replace(/\*\*/g, '').trim());
+        body('w-tasks').innerHTML = '<ul class="ch-list">' + items.slice(0, 4).map((t) => `<li><a class="ch-row" href="/notes/?id=${encodeURIComponent(t.noteId)}">
+            <span class="task-box" aria-hidden="true"></span>
+            <span class="ch-row__main"><span class="ch-row__title">${clean(t.text)}</span><span class="ch-row__sub">${esc(t.noteTitle)}${t.due ? ` &middot; <span style="color:${t.due < now ? '#dc2626' : '#ea580c'}">${t.due < now ? 'overdue' : esc(new Date(t.due).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</span>` : ''}</span></span></a></li>`).join('') + '</ul>' +
+          (items.length > 4 ? `<p class="w-sub" style="margin-top:6px">+ ${items.length - 4} more</p>` : '');
+      }
+
       // Chats: the group chats and direct messages, newest and unread first
       function preview(m) {
         if (!m) return '';
@@ -976,7 +997,7 @@
       });
 
       // Masonry: cards keep their order and each goes into the shortest column (1 on phones, 2 or 3 on wider screens).
-      const CARD_IDS = ['w-soon', 'w-today', 'w-chats', 'w-xp', 'w-games', 'w-weather'];
+      const CARD_IDS = ['w-soon', 'w-tasks', 'w-today', 'w-chats', 'w-xp', 'w-games', 'w-weather'];
       let layoutKey = '';
       function layoutWidgets() {
         const box = $('widgets');
@@ -1006,6 +1027,7 @@
         lastRefresh = Date.now();
         const done = (p, fail) => p.catch(fail).finally(relayout);
         done(loadSoon(), () => { $('w-soon').hidden = true; });
+        done(loadTasks(), () => { $('w-tasks').hidden = true; });
         done(loadToday(), () => { $('w-today').hidden = true; });
         done(loadChats(), () => { $('w-chats').hidden = true; });
         done(loadGames(), () => { body('w-games').innerHTML = `<a class="ch-btn ch-btn--primary ch-btn--block" href="/games/">${ic('play', 18)}Play</a>`; });

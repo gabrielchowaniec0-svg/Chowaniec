@@ -229,6 +229,60 @@
   }
   setInterval(tickCountdowns, 1000);
 
+  // ---------- Agenda timer (meetings) ----------
+  // {"type":"agenda","title":"Filming plan","items":[{"label":"Shot list","minutes":5},{"label":"Props","minutes":3}]}
+  // Start runs a timer for each item on this device; it buzzes when an item's time is up.
+  const agKey = (text) => { let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0; return 'chowaniec_agenda_' + h; };
+  const agRead = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const agWrite = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch (e) { /* ignore */ } };
+  function agenda(spec, source) {
+    const items = (Array.isArray(spec.items) ? spec.items : []).slice(0, 30)
+      .map((it) => ({ label: clip(it && it.label || 'Item', 60), who: clip(it && it.who || '', 30), min: Math.max(0.5, Math.min(240, num(it && it.minutes, 5))) }));
+    if (!items.length) throw new Error('no items');
+    const total = items.reduce((a, it) => a + it.min, 0);
+    return `<div class="ag dg-interactive" data-ag="${esc(agKey(source))}" data-items='${esc(JSON.stringify(items.map((i) => i.min)))}'>
+      <div class="ag-head"><div><div class="cd-title">${esc(clip(spec.title || 'Agenda', 60))}</div><div class="ag-total">${Math.round(total)} min total</div></div>
+        <div class="ag-ctl"><button type="button" class="ag-btn" data-ag-do="start">Start</button><button type="button" class="ag-btn ghost" data-ag-do="next">Next</button><button type="button" class="ag-btn ghost" data-ag-do="stop">Stop</button></div></div>
+      <ol class="ag-list">${items.map((it, i) => `<li data-i="${i}"><span class="ag-n">${i + 1}</span><span class="ag-l">${esc(it.label)}${it.who ? `<small>${esc(it.who)}</small>` : ''}</span><em>${it.min} min</em><i class="ag-bar"><b></b></i></li>`).join('')}</ol></div>`;
+  }
+  function agState(box) { return agRead(box.dataset.ag); }
+  function tickAgendas() {
+    const now = Date.now();
+    document.querySelectorAll('.ag[data-ag]').forEach((box) => {
+      const st = agState(box);
+      const mins = JSON.parse(box.dataset.items || '[]');
+      box.classList.toggle('running', !!st);
+      box.querySelectorAll('li[data-i]').forEach((li) => {
+        const i = Number(li.dataset.i);
+        const em = li.querySelector('em'), bar = li.querySelector('.ag-bar b');
+        li.classList.remove('now', 'done', 'over');
+        if (!st) { em.textContent = `${mins[i]} min`; bar.style.width = '0'; return; }
+        if (i < st.i) { li.classList.add('done'); em.textContent = 'done'; bar.style.width = '100%'; return; }
+        if (i > st.i) { em.textContent = `${mins[i]} min`; bar.style.width = '0'; return; }
+        const used = now - st.since, len = mins[i] * 60000, left = len - used;
+        li.classList.add('now');
+        if (left < 0) li.classList.add('over');
+        const s = Math.abs(Math.round(left / 1000));
+        em.textContent = (left < 0 ? '+' : '') + `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` + (left < 0 ? ' over' : ' left');
+        bar.style.width = Math.min(100, (used / len) * 100) + '%';
+        if (left < 0 && !st.buzzed) { st.buzzed = true; agWrite(box.dataset.ag, st); try { navigator.vibrate && navigator.vibrate([180, 80, 180]); } catch (e) { /* ignore */ } }
+      });
+    });
+  }
+  setInterval(tickAgendas, 1000);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ag-do]');
+    if (!b) return;
+    const box = b.closest('.ag');
+    const mins = JSON.parse(box.dataset.items || '[]');
+    const st = agState(box);
+    const what = b.dataset.agDo;
+    if (what === 'start') agWrite(box.dataset.ag, st || { i: 0, since: Date.now() });
+    else if (what === 'next' && st) agWrite(box.dataset.ag, st.i + 1 < mins.length ? { i: st.i + 1, since: Date.now() } : null);
+    else if (what === 'stop') agWrite(box.dataset.ag, null);
+    tickAgendas();
+  });
+
   const frame = (svg, extra) => `<div class="dg-scroll">${svg}</div>${extra || ''}`;
 
   function failed(pre, why) {
@@ -243,13 +297,14 @@
   function drawJson(code) {
     const pre = code.closest('pre') || code;
     let spec;
-    try { spec = JSON.parse(code.textContent); if (/language-countdown/.test(code.className) && spec && !spec.type) spec.type = 'countdown'; } catch (e) { return failed(pre, 'This diagram could not be drawn (its data has a mistake). Ask the AI to fix it.'); }
+    try { spec = JSON.parse(code.textContent); if (/language-countdown/.test(code.className) && spec && !spec.type) spec.type = 'countdown'; if (/language-agenda/.test(code.className) && spec && !spec.type) spec.type = 'agenda'; } catch (e) { return failed(pre, 'This diagram could not be drawn (its data has a mistake). Ask the AI to fix it.'); }
     const kind = String(spec && spec.type || '').toLowerCase();
     let html;
     try {
       if (kind === 'seats' || kind === 'seat' || kind === 'assignment') html = seats(spec);
       else if (kind === 'layout' || kind === 'placement' || kind === 'floorplan') html = layout(spec);
       else if (kind === 'countdown' || kind === 'timeline-countdown') html = countdown(spec);
+      else if (kind === 'agenda') html = agenda(spec, code.textContent);
       else return failed(pre, 'Unknown diagram type "' + (spec && spec.type) + '".');
     } catch (e) { return failed(pre, 'This diagram could not be drawn.'); }
     const box = document.createElement('figure');
@@ -257,6 +312,7 @@
     box.innerHTML = html;                 // built only from escaped text and numbers above
     pre.replaceWith(box);
     if (kind === 'countdown') tickCountdowns();
+    if (kind === 'agenda') tickAgendas();
   }
 
   let mermaidLoad = null;
@@ -305,7 +361,7 @@
     if (!root) return;
     root.querySelectorAll('pre > code').forEach((code) => {
       const cls = code.className || '';
-      if (/\blanguage-(diagram|chart|layout|seats|countdown)\b/.test(cls)) drawJson(code);
+      if (/\blanguage-(diagram|chart|layout|seats|countdown|agenda)\b/.test(cls)) drawJson(code);
       else if (/\blanguage-mermaid\b/.test(cls)) drawMermaid(code);
     });
   }
@@ -357,6 +413,30 @@
   .cd-list li.next em { color: #ea580c; }
   .cd-list li.done .cd-l { color: #9ca3af; text-decoration: line-through; }
   .cd-list li.done .cd-dot { border-color: #22c55e; background: #22c55e; }
+  .ag-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .ag-total { font-size: 13px; color: #6b7280; margin-top: 2px; }
+  .ag-ctl { display: flex; gap: 6px; }
+  .ag-btn { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #111827; color: #fff; font: 600 13px Outfit, system-ui, sans-serif; cursor: pointer; }
+  .ag-btn.ghost { background: #f3f4f6; color: #111827; }
+  .ag:not(.running) .ag-btn.ghost { display: none; }
+  .ag.running .ag-btn[data-ag-do="start"] { display: none; }
+  .ag-list { list-style: none; margin: 0 !important; padding: 0 !important; }
+  .ag-list li { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid #f3f4f6; margin: 0 !important; }
+  .ag-list li::before { display: none !important; }
+  .ag-n { width: 22px; height: 22px; border-radius: 50%; background: #f3f4f6; color: #6b7280; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
+  .ag-l { flex: 1; font-size: 14px; font-weight: 600; color: #1f2937; }
+  .ag-l small { display: block; font-size: 12px; font-weight: 400; color: #6b7280; }
+  .ag-list em { font-style: normal; font-size: 13px; font-weight: 700; color: #6b7280; font-variant-numeric: tabular-nums; }
+  .ag-bar { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; }
+  .ag-bar b { display: block; height: 100%; width: 0; background: #ea580c; transition: width 1s linear; }
+  .ag-list li.now .ag-n { background: #ea580c; color: #fff; }
+  .ag-list li.now em { color: #ea580c; }
+  .ag-list li.over em, .ag-list li.over .ag-n { color: #fff; }
+  .ag-list li.over em { color: #dc2626; }
+  .ag-list li.over .ag-n { background: #dc2626; }
+  .ag-list li.over .ag-bar b { background: #dc2626; }
+  .ag-list li.done .ag-l { color: #9ca3af; text-decoration: line-through; }
+  .ag-list li.done .ag-n { background: #22c55e; color: #fff; }
   .dg-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; font-size: 13px; color: #374151; }
   .dg-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .dg-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }

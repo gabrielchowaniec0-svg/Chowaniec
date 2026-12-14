@@ -594,9 +594,35 @@ function recapHeaders() {
   return { 'Content-Type': 'application/json', 'X-Chowaniec-Key': signedInKey() };
 }
 
+// --- Catch me up (for anyone who joins late) ---
+function offerCatchUp() {
+  if (typeof displayBroadcastPopup !== 'function') return;
+  displayBroadcastPopup('You joined a little late', `
+    <p class="text-sm text-zinc-300 font-light mb-3">Want a quick summary of what you missed, and anything that needs you?</p>
+    <button onclick="catchMeUp()" class="w-full py-3 rounded-full bg-white hover:bg-zinc-200 text-black font-medium text-sm flex items-center justify-center gap-2"><i data-lucide="history" class="w-4 h-4"></i> Catch me up</button>`);
+}
+
+async function catchMeUp() {
+  if (!currentMeetingCode || typeof displayBroadcastPopup !== 'function') return;
+  displayBroadcastPopup('Catch me up', '<div class="py-6 flex items-center justify-center gap-2 text-sm text-zinc-400"><i data-lucide="loader-circle" class="w-4 h-4 animate-spin"></i> Reading the meeting notes…</div>');
+  try {
+    const res = await fetch(RECAP_ENDPOINT, { method: 'POST', headers: recapHeaders(), body: JSON.stringify({ action: 'catchup', code: currentMeetingCode }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Could not catch you up right now.');
+    // Tiny Markdown: bullets and **bold** only (the text is escaped first).
+    const html = escapeHtml(String(data.text || '')).split('\n').map((l) => l.replace(/\*\*(.+?)\*\*/g, '<b class="text-white">$1</b>'))
+      .map((l) => (/^\s*[-*] /.test(l) ? `<div class="flex gap-2"><span class="text-zinc-500">•</span><span>${l.replace(/^\s*[-*] /, '')}</span></div>` : l ? `<p class="mt-2">${l}</p>` : '')).join('');
+    displayBroadcastPopup('Catch me up', `<div class="catchup text-sm text-zinc-200 leading-relaxed">${html}</div>` +
+      (data.noteId ? `<a href="/notes/?id=${encodeURIComponent(data.noteId)}" target="_blank" rel="noopener" class="mt-3 inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white">Open the full notes <i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>` : ''));
+  } catch (e) {
+    displayBroadcastPopup('Catch me up', `<p class="text-sm text-zinc-300">${escapeHtml(e.message)}</p>`);
+  }
+}
+
 function reportMeetingJoined() {
   if (!currentMeetingCode) return;
-  fetch(RECAP_ENDPOINT, { method: 'POST', headers: recapHeaders(), body: JSON.stringify({ action: 'joined', code: currentMeetingCode }), keepalive: true }).catch(() => {});
+  fetch(RECAP_ENDPOINT, { method: 'POST', headers: recapHeaders(), body: JSON.stringify({ action: 'joined', code: currentMeetingCode }), keepalive: true })
+    .then((r) => r.json()).then((d) => { if (d && d.late) offerCatchUp(); }).catch(() => {});
   try { agentRecap.chat = localStorage.getItem(recapStorageKey()) || 'auto'; } catch (e) { agentRecap.chat = 'auto'; }
 }
 

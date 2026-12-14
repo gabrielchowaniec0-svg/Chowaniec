@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { resolveName, familyNames } from './auth.mjs';
 import { familyTimeZone } from './group-store.mjs';
 import { sendPush } from './push.mjs';
-import { listVisible, readNote, canView } from './notes-store.mjs';
+import { listVisible, readNote, canView, taskItems } from './notes-store.mjs';
 
 const store = () => getStore({ name: 'note-reminders', consistency: 'strong' });
 const NUDGE_MS = 2 * 3600 * 1000;
@@ -181,6 +181,33 @@ export async function upcomingFor(user, now = Date.now(), days = 4) {
 // For "Keep on this device": ids of notes with a countdown or reminders (trip notes and the like).
 export async function pinnedNoteIds(user) {
   return (await listVisible(user)).filter((n) => /⏰|```countdown|"type"\s*:\s*"countdown"/.test(String(n.markdown || ''))).map((n) => n.id);
+}
+
+// "Just my tasks": every checklist item across the notes this person can open that is theirs —
+// @them (or @family), "Them: ..." / "**Them**: ..." (the meeting recap format), or any item in their own private notes.
+export async function tasksFor(user, { includeDone = false } = {}) {
+  const out = [];
+  const me = user.name;
+  for (const note of await listVisible(user)) {
+    const md = String(note.markdown || '');
+    if (!md.includes('[')) continue;
+    const privateMine = note.owner === me && !note.shared && !(note.sharedWith || []).length;
+    taskItems(md).forEach((item, index) => {
+      if (item.checked && !includeDone) return;
+      const text = item.text;
+      const tags = [...text.matchAll(/@([\p{L}][\p{L}\p{N}_-]*)/gu)].map((m) => m[1]);
+      const lead = (text.match(/^\**([\p{L}][\p{L}\p{N} &,_-]{0,40}?)\**\s*:/u) || [])[1];
+      const leadNames = lead ? lead.split(/\s*(?:,|&|and)\s*/).map((w) => (/^(everyone|all|family)$/i.test(w) ? me : resolveName(w))) : [];
+      const tagged = tags.some((t) => /^(family|everyone|all)$/i.test(t) || resolveName(t) === me);
+      const mine = tagged || leadNames.includes(me) || (privateMine && !tags.length && !lead);
+      if (!mine) return;
+      const w = text.match(WHEN_RE);
+      out.push({ noteId: note.id, noteTitle: note.title, index, text, checked: item.checked,
+        due: w ? zonedToUtc(w[1], w[2], familyTimeZone()) : null, updatedAt: note.updatedAt });
+    });
+  }
+  // Soonest due first, then the most recently changed notes.
+  return out.sort((a, b) => (a.due || Infinity) - (b.due || Infinity) || String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 200);
 }
 
 export { readNote };

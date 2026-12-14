@@ -61,6 +61,12 @@ with propose_edits instead of writing a new copy. The person reviews your change
   {"title":"Kraków trip","events":[{"label":"Check-in opens","at":"2026-12-19 08:00"},{"label":"Takeoff","at":"2026-12-20 16:30"}]}
   \`\`\`
   Times are in the family's time zone; add "zone" (IANA, e.g. "Europe/Warsaw") to an event that happens elsewhere.
+- A meeting agenda with a timer for each item (Start / Next buttons) when asked for an agenda or a timed plan:
+  \`\`\`agenda
+  {"title":"Filming plan","items":[{"label":"Shot list","minutes":5,"who":"Vicky"},{"label":"Props","minutes":3}]}
+  \`\`\`
+- When asked to change a time or date (like "move the shoot to 10:00"), update every time that depends on it with
+  propose_edits: the schedule, countdowns, reminders and the agenda.
 
 ## Other notes
 You can look at the family's other notes with search_notes and read_note (only notes this person may open). Use them whenever the
