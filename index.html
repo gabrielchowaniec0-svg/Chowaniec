@@ -99,6 +99,12 @@
       .w-sub:first-child { margin-top: 0; }
 
       /* today & next */
+      .ev-bday.soon-ic { background: var(--c); }
+      #w-soon.w-dayof { border-color: #fdba74; box-shadow: 0 18px 40px -24px rgba(234,88,12,.6); }
+      .soon-big { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 2px 6px 12px; }
+      .soon-next { font: 500 15px/1.3 var(--ch-font-ui); color: var(--ch-ink-2, inherit); }
+      .soon-count { font: 800 34px/1 var(--ch-font-ui); color: #ea580c; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+      .soon-in { flex: none; font: 700 13px/1 var(--ch-font-ui); color: #ea580c; font-variant-numeric: tabular-nums; margin-left: 8px; }
       .ev-date { width: 46px; height: 50px; border-radius: 14px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
         background: var(--ch-surface-2); border: 1px solid var(--ch-line); color: var(--ch-text); }
       .ev-date small { font: 700 10px/1 var(--ch-font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ch-accent-text); }
@@ -318,6 +324,11 @@
           <nav class="hub-quick" aria-label="Quick actions" id="quick"></nav>
 
           <div class="hub-widgets" id="widgets">
+            <section class="ch-card ch-enter" id="w-soon" style="--i:0" aria-labelledby="w-soon-h" hidden>
+              <div class="ch-card__head"><span class="ch-card__icon" data-ic="clock" style="--c:#ea580c"></span><h2 class="ch-card__title" id="w-soon-h">Coming up</h2>
+                <a class="w-more ch-card__action" id="w-soon-open" href="/notes/">Open note<span data-ic="chevronRight"></span></a></div>
+              <div class="w-body"></div>
+            </section>
             <section class="ch-card ch-enter" id="w-today" style="--i:1" aria-labelledby="w-today-h">
               <div class="ch-card__head"><span class="ch-card__icon" data-ic="calendar" style="--c:#ea580c"></span><h2 class="ch-card__title" id="w-today-h">Today &amp; next</h2>
                 <a class="w-more ch-card__action" href="/calendar/">Calendar<span data-ic="chevronRight"></span></a></div>
@@ -715,6 +726,52 @@
         el.innerHTML = html;
       }
 
+      // Coming up: countdowns and ⏰ reminders written in notes (trip plans and the like). On a travel day (something
+      // within 18 hours) it turns into "day-of mode": a big live countdown to what's next, first on the page.
+      let soonItems = [], soonZone = null, soonTimer = 0;
+      function until(ms) {
+        const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+        return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+      }
+      async function loadSoon() {
+        const data = await api('notes?upcoming=1');
+        soonItems = (data.items || []).filter((i) => !i.done);
+        soonZone = data.zone || undefined;
+        drawSoon();
+        clearInterval(soonTimer);
+        if (soonItems.length) soonTimer = setInterval(drawSoonTick, 1000);
+      }
+      function drawSoon() {
+        const card = $('w-soon');
+        const now = Date.now();
+        const next = soonItems.find((i) => i.at > now - 15 * 60000);
+        if (!next) { card.hidden = true; return; }
+        card.hidden = false;
+        const dayOf = next.at - now < 18 * 3600000;
+        card.classList.toggle('w-dayof', dayOf);
+        $('w-soon-h').textContent = dayOf ? (next.group || next.noteTitle || 'Today') : 'Coming up';
+        $('w-soon-open').href = `/notes/?id=${encodeURIComponent(next.noteId)}`;
+        const when = (at) => new Date(at).toLocaleString([], { timeZone: soonZone, weekday: 'short', hour: 'numeric', minute: '2-digit' });
+        const rows = soonItems.filter((i) => i.at > now - 15 * 60000).slice(0, dayOf ? 5 : 3);
+        body('w-soon').innerHTML = (dayOf ? `<div class="soon-big"><span class="soon-next">Next: <b>${esc(next.label)}</b></span><span class="soon-count" data-soon-at="${next.at}">${until(next.at - now)}</span></div>` : '') +
+          '<ul class="ch-list">' + rows.map((i) => `<li><a class="ch-row" href="/notes/?id=${encodeURIComponent(i.noteId)}">
+            <span class="ev-bday soon-ic" style="--c:${i.kind === 'reminder' ? '#7c3aed' : '#ea580c'}">${ic(i.kind === 'reminder' ? 'bell' : 'clock', 20)}</span>
+            <span class="ch-row__main"><span class="ch-row__title">${esc(i.label)}</span><span class="ch-row__sub">${esc(when(i.at))}${i.kind === 'reminder' && i.people ? ' &middot; ' + esc(i.people.join(', ')) : ` &middot; ${esc(i.group || i.noteTitle)}`}</span></span>
+            <span class="soon-in" data-soon-at="${i.at}">${i.at > now ? 'in ' + until(i.at - now).replace(/ \d+s$/, '') : 'now'}</span></a></li>`).join('') + '</ul>';
+        // Day-of mode puts this card first.
+        if (dayOf && card.parentNode.firstElementChild !== card) card.parentNode.prepend(card);
+      }
+      function drawSoonTick() {
+        const now = Date.now();
+        let stale = false;
+        document.querySelectorAll('#w-soon [data-soon-at]').forEach((el) => {
+          const at = Number(el.dataset.soonAt);
+          if (el.classList.contains('soon-count')) { if (at <= now) stale = true; el.textContent = until(at - now); }
+          else el.textContent = at > now ? 'in ' + until(at - now).replace(/ \d+s$/, '') : 'now';
+        });
+        if (stale) drawSoon();
+      }
+
       // Chats: the group chats and direct messages, newest and unread first
       function preview(m) {
         if (!m) return '';
@@ -919,7 +976,7 @@
       });
 
       // Masonry: cards keep their order and each goes into the shortest column (1 on phones, 2 or 3 on wider screens).
-      const CARD_IDS = ['w-today', 'w-chats', 'w-xp', 'w-games', 'w-weather'];
+      const CARD_IDS = ['w-soon', 'w-today', 'w-chats', 'w-xp', 'w-games', 'w-weather'];
       let layoutKey = '';
       function layoutWidgets() {
         const box = $('widgets');
@@ -948,6 +1005,7 @@
       function loadDashboard() {
         lastRefresh = Date.now();
         const done = (p, fail) => p.catch(fail).finally(relayout);
+        done(loadSoon(), () => { $('w-soon').hidden = true; });
         done(loadToday(), () => { $('w-today').hidden = true; });
         done(loadChats(), () => { $('w-chats').hidden = true; });
         done(loadGames(), () => { body('w-games').innerHTML = `<a class="ch-btn ch-btn--primary ch-btn--block" href="/games/">${ic('play', 18)}Play</a>`; });

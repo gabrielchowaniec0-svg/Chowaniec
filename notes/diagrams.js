@@ -167,6 +167,68 @@
 
   // Shrinks to fit the screen, but never below a readable size (then it scrolls sideways instead).
   const svgTag = (w, h, label, body) => `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;min-width:${Math.min(w, 400)}px" role="img" aria-label="${esc(label)}">${body}</svg>`;
+  // ---------- Countdown (trip timelines) ----------
+  // {"type":"countdown","title":"Kraków trip","zone":"America/Chicago","events":[{"label":"Takeoff","at":"2026-12-20 16:30"}]}
+  // Times are in the family's time zone unless the block or the event says otherwise, so the countdown stays right
+  // even when a phone is in another country.
+  function zoneOffset(ms, zone) {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms));
+    const get = (t) => Number(parts.find((p) => p.type === t).value);
+    return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - Math.floor(ms / 1000) * 1000;
+  }
+  const familyZone = () => window.NotesFamilyZone || (() => { try { return localStorage.getItem('chowaniec_family_zone'); } catch (e) { return null; } })() || 'America/Chicago';
+  function zonedToUtc(text, zone) {
+    const m = String(text || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/);
+    if (!m) return NaN;
+    let tz = zone;
+    try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tz = familyZone(); }
+    const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    let utc = guess - zoneOffset(guess, tz);
+    utc = guess - zoneOffset(utc, tz);
+    return utc;
+  }
+  function untilText(ms, big) {
+    if (ms <= 0) return '';
+    const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    if (d) return `${d}d ${h}h${big ? ` ${m}m` : ''}`;
+    if (h) return big ? `${h}h ${m}m ${s % 60}s` : `${h}h ${m}m`;
+    return big ? `${m}m ${s % 60}s` : `${Math.max(1, m)}m`;
+  }
+  function countdown(spec) {
+    const zone = spec.zone || familyZone();
+    const events = (Array.isArray(spec.events) ? spec.events : []).slice(0, 40)
+      .map((e) => ({ label: clip(e && e.label || 'Event', 60), at: zonedToUtc(e && e.at, (e && e.zone) || zone), zone: (e && e.zone) || zone }))
+      .filter((e) => Number.isFinite(e.at)).sort((a, b) => a.at - b.at);
+    if (!events.length) throw new Error('no events');
+    const when = (e) => new Intl.DateTimeFormat(undefined, { timeZone: e.zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(e.at)).replace(/, (\d+:)/, ' · $1');
+    return `<div class="cd" data-cd='${esc(JSON.stringify(events.map((e) => [e.at, e.label])))}'>
+      ${spec.title ? `<div class="cd-title">${esc(clip(spec.title, 60))}</div>` : ''}
+      <div class="cd-next"><span class="cd-nlabel"></span><b class="cd-big"></b></div>
+      <ol class="cd-list">${events.map((e, i) => `<li data-i="${i}"><span class="cd-dot"></span><span class="cd-l">${esc(e.label)}</span><small>${esc(when(e))}</small><em></em></li>`).join('')}</ol>
+      ${spec.note ? `<p class="dg-note">${esc(clip(spec.note, 300))}</p>` : ''}</div>`;
+  }
+  function tickCountdowns() {
+    const now = Date.now();
+    document.querySelectorAll('.cd[data-cd]').forEach((box) => {
+      let events;
+      try { events = JSON.parse(box.dataset.cd); } catch (e) { return; }
+      const next = events.findIndex((e) => e[0] > now);
+      box.querySelectorAll('li[data-i]').forEach((li) => {
+        const [at] = events[Number(li.dataset.i)];
+        const done = at <= now;
+        li.classList.toggle('done', done);
+        li.classList.toggle('next', Number(li.dataset.i) === next);
+        const em = li.querySelector('em');
+        const t = done ? (now - at < 3600000 ? 'now' : 'done') : 'in ' + untilText(at - now);
+        if (em.textContent !== t) em.textContent = t;
+      });
+      const label = box.querySelector('.cd-nlabel'), big = box.querySelector('.cd-big');
+      if (next === -1) { label.textContent = 'All done'; big.textContent = '✓'; }
+      else { label.textContent = events[next][1]; big.textContent = untilText(events[next][0] - now, true); }
+    });
+  }
+  setInterval(tickCountdowns, 1000);
+
   const frame = (svg, extra) => `<div class="dg-scroll">${svg}</div>${extra || ''}`;
 
   function failed(pre, why) {
@@ -181,18 +243,20 @@
   function drawJson(code) {
     const pre = code.closest('pre') || code;
     let spec;
-    try { spec = JSON.parse(code.textContent); } catch (e) { return failed(pre, 'This diagram could not be drawn (its data has a mistake). Ask the AI to fix it.'); }
+    try { spec = JSON.parse(code.textContent); if (/language-countdown/.test(code.className) && spec && !spec.type) spec.type = 'countdown'; } catch (e) { return failed(pre, 'This diagram could not be drawn (its data has a mistake). Ask the AI to fix it.'); }
     const kind = String(spec && spec.type || '').toLowerCase();
     let html;
     try {
       if (kind === 'seats' || kind === 'seat' || kind === 'assignment') html = seats(spec);
       else if (kind === 'layout' || kind === 'placement' || kind === 'floorplan') html = layout(spec);
+      else if (kind === 'countdown' || kind === 'timeline-countdown') html = countdown(spec);
       else return failed(pre, 'Unknown diagram type "' + (spec && spec.type) + '".');
     } catch (e) { return failed(pre, 'This diagram could not be drawn.'); }
     const box = document.createElement('figure');
     box.className = 'dg-box-wrap';
     box.innerHTML = html;                 // built only from escaped text and numbers above
     pre.replaceWith(box);
+    if (kind === 'countdown') tickCountdowns();
   }
 
   let mermaidLoad = null;
@@ -241,7 +305,7 @@
     if (!root) return;
     root.querySelectorAll('pre > code').forEach((code) => {
       const cls = code.className || '';
-      if (/\blanguage-(diagram|chart|layout|seats)\b/.test(cls)) drawJson(code);
+      if (/\blanguage-(diagram|chart|layout|seats|countdown)\b/.test(cls)) drawJson(code);
       else if (/\blanguage-mermaid\b/.test(cls)) drawMermaid(code);
     });
   }
@@ -277,6 +341,22 @@
   .dg-exit rect { fill: #dc2626; } .dg-exit text { font-size: 8px; font-weight: 800; fill: #fff; letter-spacing: .03em; }
   .dg-zone { fill-opacity: .1; stroke-opacity: .55; stroke-width: 1.5; stroke-dasharray: 6 4; }
   .dg-zonelabel { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .cd { padding: 4px 4px 2px; }
+  .cd-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #9ca3af; }
+  .cd-next { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 4px 0 12px; }
+  .cd-nlabel { font-size: 18px; font-weight: 700; color: #111827; }
+  .cd-big { font-size: 30px; font-weight: 800; color: #ea580c; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .cd-list { list-style: none; margin: 0 !important; padding: 0 !important; position: relative; }
+  .cd-list li { display: grid; grid-template-columns: 18px 1fr auto; grid-template-areas: 'dot l em' 'dot s em'; column-gap: 10px; padding: 7px 0; border-top: 1px solid #f3f4f6; margin: 0 !important; }
+  .cd-list li::before { display: none !important; }
+  .cd-dot { grid-area: dot; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #d1d5db; margin-top: 4px; }
+  .cd-l { grid-area: l; font-weight: 600; font-size: 14px; color: #1f2937; }
+  .cd-list small { grid-area: s; font-size: 12px; color: #6b7280; }
+  .cd-list em { grid-area: em; align-self: center; font-style: normal; font-size: 13px; font-weight: 700; color: #6b7280; font-variant-numeric: tabular-nums; }
+  .cd-list li.next .cd-dot { border-color: #ea580c; background: #ea580c; box-shadow: 0 0 0 4px rgba(234,88,12,.15); }
+  .cd-list li.next em { color: #ea580c; }
+  .cd-list li.done .cd-l { color: #9ca3af; text-decoration: line-through; }
+  .cd-list li.done .cd-dot { border-color: #22c55e; background: #22c55e; }
   .dg-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; font-size: 13px; color: #374151; }
   .dg-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .dg-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
@@ -285,5 +365,5 @@
   .dg-pending { opacity: .5; }`;
   document.head.appendChild(css);
 
-  window.NotesDiagrams = { enhance, seats, layout };
+  window.NotesDiagrams = { enhance, seats, layout, countdown, zonedToUtc };
 })();

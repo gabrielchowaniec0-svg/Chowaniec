@@ -8,6 +8,7 @@ import { sweepCalls } from '../lib/calls.mjs';
 import { sweepSessions } from '../lib/games-store.mjs';
 import { sweepUploads } from '../lib/video-store.mjs';
 import { runDueNights } from '../lib/game-night.mjs';
+import { sendDueNoteReminders } from '../lib/note-reminders.mjs';
 
 export default async () => {
   const sent = await deliverDue(publishMessage);
@@ -16,6 +17,11 @@ export default async () => {
     reminders = await sendDueReminders();
   } catch (e) {
     console.error('Calendar reminders failed:', e.message);
+  }
+  try {
+    reminders += await sendDueNoteReminders();      // ⏰ reminders written in notes
+  } catch (e) {
+    console.error('Note reminders failed:', e.message);
   }
   let nights = 0;
   try {
