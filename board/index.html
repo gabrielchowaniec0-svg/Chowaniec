@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" class="ch-ui ch-refresh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#000000">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <title>Content board</title>
+    <link rel="preconnect" href="https://cdn.tailwindcss.com">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/theme.css">
+    <link rel="stylesheet" href="/design.css">
+    <link rel="stylesheet" href="/design-extra.css">
+    <script src="/theme.js"></script>
+    <script src="/pwa.js" defer></script>
+    <!-- Tailwind is only used by the shared passcode box -->
+    <script src="https://cdn.tailwindcss.com" defer></script>
+    <script src="../passwords.js"></script>
+    <script src="../auth-gate.js"></script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="/settings/settings.css">
+    <link rel="stylesheet" href="/board/board.css">
+</head>
+<body>
+<div id="app-root">
+    <div class="ch-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+    <header class="ch-header">
+        <div class="ch-header__bar">
+            <a class="ch-iconbtn" href="/" aria-label="Back to home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg></a>
+            <span class="ch-header__small" aria-hidden="true">Content board</span>
+            <div class="ch-header__actions"><button type="button" class="ch-btn ch-btn--primary ch-btn--sm" id="btn-new"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New video</button></div>
+        </div>
+        <h1 class="ch-header__title">Content board</h1>
+    </header>
+    <main class="bd-main" id="main">
+        <div class="bd-tools">
+            <div class="bd-filters" id="filters" role="group" aria-label="Filter the board"></div>
+            <button type="button" class="ch-btn ch-btn--secondary ch-btn--sm" id="btn-ai"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/></svg>Update from meeting notes</button>
+        </div>
+        <div class="bd-board" id="board" aria-live="polite" aria-busy="true"></div>
+        <details class="bd-activity" id="activity-box">
+            <summary>Recent activity</summary>
+            <ul id="activity"></ul>
+        </details>
+    </main>
+</div>
+
+<!-- Add / edit a video -->
+<div class="ch-sheet" id="card-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="card-sheet-title">
+    <div class="ch-sheet__panel">
+        <div class="ch-sheet__handle" aria-hidden="true"></div>
+        <h2 class="ch-sheet__title" id="card-sheet-title">New video</h2>
+        <form id="card-form" class="bd-form" novalidate>
+            <div class="ch-field"><label class="ch-label" for="f-title">Title</label><input class="ch-input" id="f-title" type="text" maxlength="120" autocomplete="off" required></div>
+            <div class="bd-two">
+                <div class="ch-field"><label class="ch-label" for="f-channel">Channel</label><select class="ch-input" id="f-channel"></select></div>
+                <div class="ch-field"><label class="ch-label" for="f-column">Stage</label><select class="ch-input" id="f-column"></select></div>
+            </div>
+            <div class="ch-field"><span class="ch-label" id="f-people-label">Who's in it</span><div class="bd-people" id="f-people" role="group" aria-labelledby="f-people-label"></div></div>
+            <div class="bd-two">
+                <div class="ch-field"><label class="ch-label" for="f-due">Target date</label><input class="ch-input" id="f-due" type="date"></div>
+                <div class="ch-field"><label class="ch-label" for="f-note">Linked note</label><select class="ch-input" id="f-note"></select></div>
+            </div>
+            <div class="ch-field"><span class="ch-label" id="f-check-label">Checklist</span>
+                <div class="bd-check" id="f-check" role="group" aria-labelledby="f-check-label"></div>
+                <div class="bd-addcheck"><input class="ch-input" id="f-check-new" type="text" maxlength="160" autocomplete="off" aria-label="New checklist item"><button type="button" class="ch-btn ch-btn--secondary ch-btn--sm" id="f-check-add">Add</button></div>
+            </div>
+            <div class="ch-field"><label class="ch-label" for="f-notes">Notes</label><textarea class="ch-input" id="f-notes" maxlength="4000" rows="3"></textarea></div>
+            <p class="ch-error" id="f-error" role="alert"></p>
+            <div class="bd-actions">
+                <button type="button" class="ch-btn ch-btn--ghost bd-danger" id="f-delete" hidden>Delete</button>
+                <span class="bd-spacer"></span>
+                <button type="button" class="ch-btn ch-btn--secondary" id="f-cancel">Cancel</button>
+                <button type="submit" class="ch-btn ch-btn--primary" id="f-save">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Move to… -->
+<div class="ch-sheet" id="move-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="move-sheet-title">
+    <div class="ch-sheet__panel">
+        <div class="ch-sheet__handle" aria-hidden="true"></div>
+        <h2 class="ch-sheet__title" id="move-sheet-title">Move to…</h2>
+        <div class="bd-move" id="move-list"></div>
+        <button type="button" class="ch-btn ch-btn--secondary ch-btn--block" data-close-sheet>Cancel</button>
+    </div>
+</div>
+
+<!-- AI: update from meeting notes -->
+<div class="ch-sheet" id="ai-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="ai-sheet-title">
+    <div class="ch-sheet__panel">
+        <div class="ch-sheet__handle" aria-hidden="true"></div>
+        <h2 class="ch-sheet__title" id="ai-sheet-title">Update from meeting notes</h2>
+        <div id="ai-step-pick">
+            <p class="ch-help">Pick the meeting notes. The AI suggests which videos moved forward and which new ideas were agreed on. Nothing changes until you approve it.</p>
+            <div class="ch-field" style="margin-top:12px"><label class="ch-label" for="ai-note">Notes</label><select class="ch-input" id="ai-note"></select></div>
+            <p class="ch-error" id="ai-error" role="alert"></p>
+            <div class="bd-actions"><span class="bd-spacer"></span><button type="button" class="ch-btn ch-btn--secondary" data-close-sheet>Cancel</button><button type="button" class="ch-btn ch-btn--primary" id="ai-read">Read the notes</button></div>
+        </div>
+        <div id="ai-step-review" hidden>
+            <p class="ch-help" id="ai-summary"></p>
+            <div class="bd-proposals" id="ai-proposals"></div>
+            <div class="bd-actions"><span class="bd-spacer"></span><button type="button" class="ch-btn ch-btn--secondary" data-close-sheet>Discard</button><button type="button" class="ch-btn ch-btn--primary" id="ai-apply">Apply</button></div>
+        </div>
+    </div>
+</div>
+
+<script src="/settings/settings.js"></script>
+<script src="/board/board.js"></script>
+</body>
+</html>
