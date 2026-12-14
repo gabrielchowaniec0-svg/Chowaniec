@@ -12,7 +12,7 @@ export const DEFAULT_SETTINGS = {
   },
   ai: { digest: false },                               // a short morning summary from the AI
   // How the app looks for this person (follows them to every device). See /theme.js and /robot.js.
-  look: { theme: 'classic', mode: 'auto', custom: { accent: '#7c3aed', bg: '#ffffff', bg2: '#f4f4f5', gradient: false }, season: 'auto', motion: 'full', onboarded: 0, whatsNew: 0 },
+  look: { theme: 'classic', mode: 'auto', custom: { accent: '#7c3aed', bg: '#ffffff', bg2: '#f4f4f5', gradient: false }, season: 'auto', motion: 'full', onboarded: 0, whatsNew: 0, loader: 'monogram' },
   robot: { type: 'bob', accessories: [], seasonal: true }
 };
 const ID_RE = /^[a-z0-9-]{1,40}$/;
@@ -53,7 +53,9 @@ export function cleanSettings(input, base = DEFAULT_SETTINGS) {
       season: lk.season === 'auto' || lk.season === 'off' || ID.test(lk.season) ? lk.season : lb.season,
       motion: ['full', 'reduced'].includes(lk.motion) ? lk.motion : lb.motion,
       onboarded: Number.isInteger(lk.onboarded) && lk.onboarded >= 0 && lk.onboarded < 1000 ? lk.onboarded : lb.onboarded,
-      whatsNew: Number.isInteger(lk.whatsNew) && lk.whatsNew >= 0 && lk.whatsNew < 1000 ? lk.whatsNew : (lb.whatsNew || 0)
+      whatsNew: Number.isInteger(lk.whatsNew) && lk.whatsNew >= 0 && lk.whatsNew < 1000 ? lk.whatsNew : (lb.whatsNew || 0),
+      // the loading animation (/loader.js)
+      loader: ['monogram', 'sparkle', 'plane', 'home', 'skeleton', 'none'].includes(lk.loader) ? lk.loader : (lb.loader || 'monogram')
     },
     robot: {
       type: ID.test(rb.type) ? rb.type : rbase.type,

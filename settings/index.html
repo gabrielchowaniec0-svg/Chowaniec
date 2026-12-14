@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/theme.css">
     <link rel="stylesheet" href="/design.css">
     <link rel="stylesheet" href="/design-extra.css">
-    <script src="/theme.js"></script>
+    <script src="/theme.js"></script><script src="/loader.js"></script>
 
     <script src="/pwa.js" defer></script>
     <!-- Tailwind is only used by the shared passcode box -->
@@ -89,6 +89,10 @@
         <section class="card" aria-labelledby="h-look">
             <h2 id="h-look">Appearance</h2>
             <div id="look-host"></div>
+            <div class="row">
+                <div class="grow"><div class="t" id="lbl-loader">Loading animation</div><div class="s">The little drawing you see while a page gets ready. Tap one to try it.</div>
+                    <div id="loader-host" aria-labelledby="lbl-loader"></div></div>
+            </div>
             <div class="row">
                 <div class="grow"><div class="t">Welcome tour</div><div class="s">Pick your theme and robot again, step by step.</div></div>
                 <button type="button" id="btn-replay-welcome" class="btn">Show it again</button>
@@ -179,6 +183,7 @@ document.getElementById('btn-whats-new').addEventListener('click', function () {
 
         var pwa = window.ChowaniecPWA;
         if (window.ChowaniecTheme) window.ChowaniecTheme.mountPicker($('look-host'), { autosave: true });
+        if (window.ChowaniecLoader) window.ChowaniecLoader.mountPicker($('loader-host'));
 
         $('btn-signout').addEventListener('click', function () {
             window.clearChowaniecSession();

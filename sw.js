@@ -20,7 +20,7 @@ const PAGES = ['/', '/group/', '/messages/', '/notes/', '/calendar/', '/lists/',
 const STUDIO = ['/studio/studio.css', '/studio/studio.js', '/studio/store.js', '/studio/camera.js', '/studio/gestures.js', '/studio/export.js',
   '/studio/vendor/mp4-muxer.js', '/studio/vendor/webm-muxer.js', '/studio/vendor/mp4box.all.min.js'];
 // Shared scripts that pages add at run time (pwa.js loadExtras and friends), so they aren't in any page's HTML.
-const SHARED = ['/theme.js', '/theme.css', '/theme-fx.js', '/onboarding.js', '/feedback.js', '/polish.js', '/quickjump.js', '/robot-float.js', '/robot.js', '/robot.css',
+const SHARED = ['/theme.js', '/theme.css', '/loader.js', '/theme-fx.js', '/onboarding.js', '/feedback.js', '/polish.js', '/quickjump.js', '/robot-float.js', '/robot.js', '/robot.css',
   '/haptics.js', '/pwa.js', '/calls.js', '/appnav.js', '/voice.js', '/design.css', '/passwords.js', '/auth-gate.js', '/directory.js', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 const sameOrigin = (url) => url.origin === self.location.origin;
