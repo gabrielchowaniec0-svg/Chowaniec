@@ -18,7 +18,9 @@
         summarize: 'Summary',
         cleanup: 'Cleaned-up note',
         action_items: 'Action items',
-        ask: 'AI answer'
+        ask: 'AI answer',
+        diagram: 'Diagram',
+        memory: 'What the AI remembers'
     };
 
     const state = {
@@ -100,6 +102,7 @@
             table.parentNode.insertBefore(wrap, table);
             wrap.appendChild(table);
         });
+        if (window.NotesDiagrams) window.NotesDiagrams.enhance(el);
     }
 
     function fileNameFor(title) {
@@ -1295,8 +1298,15 @@
     }
 
     // --- AI ---
-    function openAsk() {
+    function openAsk(mode) {
         closeMenus();
+        state.askMode = mode === 'diagram' ? 'diagram' : 'ask';
+        const diagram = state.askMode === 'diagram';
+        $('ask-title').textContent = diagram ? 'Make a diagram' : 'Ask AI';
+        $('ask-hint').textContent = diagram
+            ? 'For example: a seating chart for our flight to Kraków, the stage placement for Act 1, or a rehearsal timeline. The AI uses this note and your other notes.'
+            : 'For example: turn this into a rehearsal schedule, or translate it to Polish. The AI reads the current note and can look at your other notes.';
+        $('ask-submit').innerHTML = diagram ? '<i data-lucide="layout-grid" class="w-4 h-4"></i> Draw it' : '<i data-lucide="sparkles" class="w-4 h-4"></i> Ask';
         showModal('ask-modal');
         icons();
         setTimeout(() => $('ask-instruction').focus(), 30);
@@ -1317,13 +1327,16 @@
 
         api(AI_API, {
             method: 'POST',
-            body: { mode, markdown: $('note-body').value, title: $('note-title').value, instruction: mode === 'ask' ? instruction : undefined },
+            body: { mode, markdown: $('note-body').value, title: $('note-title').value, id: n.id || undefined, instruction: mode === 'ask' || mode === 'diagram' ? instruction : undefined },
             signal: controller.signal
         }).then((data) => {
             if (state.ai !== ai) return;
             ai.status = 'done';
             ai.markdown = String(data.markdown || '');
             ai.truncated = !!data.truncated;
+            ai.remembered = Array.isArray(data.remembered) ? data.remembered : [];
+            ai.forgot = Array.isArray(data.forgot) ? data.forgot : [];
+            ai.read = Number(data.read) || 0;
         }).catch((e) => {
             if (state.ai !== ai) return;
             ai.status = 'error';
@@ -1350,12 +1363,53 @@
         return `<button type="button" data-action="${action}" ${disabled ? 'disabled' : ''} class="min-h-[44px] px-4 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-30 disabled:pointer-events-none ${primary ? 'bg-black text-white hover:bg-gray-800 shadow-md' : 'border border-gray-200 text-gray-700 hover:border-black hover:text-black'}"><i data-lucide="${icon}" class="w-4 h-4"></i>${label}</button>`;
     }
 
+    function openMemory() {
+        closeMenus();
+        if (state.ai && state.ai.controller) state.ai.controller.abort();
+        const ai = { mode: 'memory', status: 'memory-loading', memory: null, error: '' };
+        state.ai = ai;
+        renderAi();
+        showModal('ai-modal');
+        loadMemory(ai, { mode: 'memory' });
+    }
+
+    function loadMemory(ai, body) {
+        api(AI_API, { method: 'POST', body }).then((data) => {
+            if (state.ai !== ai) return;
+            ai.status = 'memory';
+            ai.memory = { me: data.me || [], family: data.family || [] };
+        }).catch((e) => {
+            if (state.ai !== ai) return;
+            ai.status = 'error';
+            ai.error = e.message || 'Could not open the AI memory.';
+        }).finally(() => { if (state.ai === ai) renderAi(); });
+    }
+
+    function memoryList(facts, scope, empty) {
+        if (!facts.length) return `<p class="text-sm text-gray-400 font-light py-2">${empty}</p>`;
+        return '<ul class="divide-y divide-gray-100">' + facts.map((f, i) => `
+            <li class="py-2.5 flex items-start gap-3">
+                <span class="flex-1 text-sm text-gray-700">${escapeHtml(f.text)}${scope === 'family' && f.by ? `<span class="block text-[11px] text-gray-400 mt-0.5">Saved for ${escapeHtml(f.by)}</span>` : ''}</span>
+                <button type="button" data-action="ai-forget" data-scope="${scope}" data-index="${i}" title="Forget this" aria-label="Forget this" class="shrink-0 w-9 h-9 -my-1 rounded-full flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </li>`).join('') + '</ul>';
+    }
+
     function renderAi() {
         const ai = state.ai;
         if (!ai) return;
         $('ai-title').textContent = AI_LABELS[ai.mode] || 'Result';
         const body = $('ai-body');
         const actions = $('ai-actions');
+        if (ai.status === 'memory-loading' || ai.status === 'memory') {
+            body.innerHTML = ai.status === 'memory-loading'
+                ? '<div class="py-10 flex justify-center"><i data-lucide="loader-circle" class="w-5 h-5 spin text-black"></i></div>'
+                : `<p class="text-sm text-gray-500 font-light mb-4">The AI keeps these facts between requests and uses them in every note. Ask it to remember something (for example "remember that Lily plays Annie"), or tap the bin to forget.</p>
+                   <h4 class="text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-1">Just for you</h4>${memoryList(ai.memory.me, 'me', 'Nothing yet.')}
+                   <h4 class="text-[10px] font-mono uppercase tracking-widest text-gray-400 mt-5 mb-1">For the whole family</h4>${memoryList(ai.memory.family, 'family', 'Nothing yet.')}`;
+            actions.innerHTML = '<div class="hidden sm:block"></div>' + aiButton('ai-discard', 'Close', 'x', false);
+            icons();
+            return;
+        }
         if (ai.status === 'loading') {
             body.innerHTML = `
                 <div class="py-10 flex flex-col items-center justify-center gap-3 text-center">
@@ -1373,7 +1427,10 @@
         } else {
             const editable = canEdit(state.current) && state.current === ai.noteRef;
             body.innerHTML = (ai.truncated ? '<div class="mb-4 bg-amber-50 border border-amber-100 text-amber-700 rounded-2xl p-3 text-xs flex items-center gap-2"><i data-lucide="triangle-alert" class="w-3.5 h-3.5 shrink-0"></i>The answer was cut short because it was very long.</div>' : '') +
-                '<div id="ai-result" class="md-preview"></div>';
+                '<div id="ai-result" class="md-preview"></div>' +
+                ((ai.remembered && ai.remembered.length) || (ai.forgot && ai.forgot.length) || ai.read
+                    ? `<div class="mt-5 pt-4 border-t border-gray-100 space-y-1.5 text-xs text-gray-500">${ai.read ? `<p class="flex items-center gap-2"><i data-lucide="files" class="w-3.5 h-3.5 shrink-0"></i>Looked at ${ai.read} other note${ai.read === 1 ? '' : 's'}</p>` : ''}${(ai.remembered || []).map((m) => `<p class="flex items-start gap-2"><i data-lucide="brain" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Remembered${m.scope === 'family' ? ' for the family' : ''}: ${escapeHtml(m.text)}</span></p>`).join('')}${(ai.forgot || []).map((m) => `<p class="flex items-start gap-2"><i data-lucide="brain" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Forgot: ${escapeHtml(m.text)}</span></p>`).join('')}</div>`
+                    : '');
             setMarkdownHtml($('ai-result'), ai.markdown);
             const insertLabel = ai.mode === 'summarize' ? 'Insert summary' : ai.mode === 'action_items' ? 'Insert items' : 'Insert at end';
             actions.innerHTML =
@@ -1528,7 +1585,8 @@
         $('menu-ai').addEventListener('click', (e) => {
             const item = e.target.closest('[data-ai]');
             if (!item) return;
-            if (item.dataset.ai === 'ask') openAsk();
+            if (item.dataset.ai === 'ask' || item.dataset.ai === 'diagram') openAsk(item.dataset.ai);
+            else if (item.dataset.ai === 'memory') openMemory();
             else runAi(item.dataset.ai);
         });
 
@@ -1540,7 +1598,7 @@
                 return;
             }
             hideModal('ask-modal');
-            runAi('ask', text);
+            runAi(state.askMode === 'diagram' ? 'diagram' : 'ask', text);
         });
         $('ask-instruction').addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('ask-submit').click();
@@ -1565,6 +1623,13 @@
                 }
                 if (action === 'copy-link' || action === 'copy-markdown' || action === 'download') return shareAction(action);
                 if (action === 'ai-discard') return closeAi();
+                if (action === 'ai-forget' && state.ai && state.ai.memory) {
+                    const facts = state.ai.memory[actionEl.dataset.scope] || [];
+                    const fact = facts[Number(actionEl.dataset.index)];
+                    if (!fact) return;
+                    actionEl.disabled = true;
+                    return loadMemory(state.ai, { mode: 'memory_forget', scope: actionEl.dataset.scope, text: fact.text });
+                }
                 if (action === 'ai-replace') return applyAi('replace');
                 if (action === 'ai-insert') return applyAi('insert');
                 if (action === 'ai-copy') {
