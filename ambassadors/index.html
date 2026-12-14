@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en" class="ch-ui ch-refresh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#000000">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <title>Ambassadors</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/theme.css">
+    <link rel="stylesheet" href="/design.css">
+    <link rel="stylesheet" href="/design-extra.css">
+    <script src="/theme.js"></script>
+    <script src="../passwords.js"></script>
+    <script>
+        // An ambassador's personal link (?t=…) works without the family sign-in, so the sign-in box and the
+        // family-only extras are only loaded for family visits.
+        window.AMB_TOKEN = new URLSearchParams(location.search).get('t') || '';
+        if (!window.AMB_TOKEN) {
+            document.write('<script src="/pwa.js" defer><\/script>');
+            document.write('<script src="https://cdn.tailwindcss.com" defer><\/script>');
+            document.write('<script src="../auth-gate.js"><\/script>');
+        } else {
+            document.documentElement.classList.add('amb-personal');
+        }
+    </script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="/settings/settings.css">
+    <link rel="stylesheet" href="/ambassadors/ambassadors.css">
+</head>
+<body>
+<div id="app-root">
+    <div class="ch-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+    <header class="ch-header" id="family-header">
+        <div class="ch-header__bar">
+            <a class="ch-iconbtn" href="/" aria-label="Back to home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg></a>
+            <span class="ch-header__small" aria-hidden="true">Ambassadors</span>
+            <div class="ch-header__actions"><button type="button" class="ch-btn ch-btn--primary ch-btn--sm hidden" id="btn-add"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button></div>
+        </div>
+        <h1 class="ch-header__title">Ambassadors</h1>
+    </header>
+    <main class="wrap" id="main" aria-live="polite">
+        <div class="sk sk-card"></div>
+    </main>
+</div>
+<script src="/settings/settings.js"></script>
+<script src="/ambassadors/ambassadors.js"></script>
+</body>
+</html>

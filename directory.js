@@ -54,6 +54,15 @@ window.DIRECTORY_CONFIG = [
     description: "Shared groceries, packing and costume lists the whole family can tick off."
   },
   {
+    id: "ambassadors",
+    title: "Ambassadors",
+    path: "/ambassadors/",
+    localFallback: "./ambassadors/index.html",
+    icon: "award",
+    status: "Active",
+    description: "Monthly checklists for the family's ambassadors: who's on track, who's behind, and their personal links."
+  },
+  {
     id: "board",
     title: "Content board",
     path: "/board/",

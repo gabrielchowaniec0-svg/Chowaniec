@@ -8,6 +8,9 @@ import { sweepCalls } from '../lib/calls.mjs';
 import { sweepSessions } from '../lib/games-store.mjs';
 import { sweepUploads } from '../lib/video-store.mjs';
 import { runDueNights } from '../lib/game-night.mjs';
+import { monthlySummary } from '../lib/ambassadors-store.mjs';
+import { createNote } from '../lib/notes-store.mjs';
+import { sendPush } from '../lib/push.mjs';
 import { sendDueNoteReminders } from '../lib/note-reminders.mjs';
 
 export default async () => {
@@ -22,6 +25,13 @@ export default async () => {
     reminders += await sendDueNoteReminders();      // ⏰ reminders written in notes
   } catch (e) {
     console.error('Note reminders failed:', e.message);
+  }
+  if (new Date().getMinutes() % 10 === 4) {
+    try {
+      await monthlySummary({ createNote, sendPush });   // ambassador summary for Nicole, once a month
+    } catch (e) {
+      console.error('Ambassador summary failed:', e.message);
+    }
   }
   let nights = 0;
   try {
