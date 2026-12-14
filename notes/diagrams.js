@@ -46,13 +46,18 @@
     const lookup = {};
     Object.keys(assigned).forEach((k) => { lookup[k.toUpperCase().replace(/\s+/g, '')] = assigned[k]; });
 
-    const CW = 64, CH = 46, AISLE = 26, LABEL = 34, PAD = 14, SECTION = 22;
+    const cabin = !!spec.cabin;
+    const exits = new Set((Array.isArray(spec.exits) ? spec.exits : []).map(String));
+    const CW = 64, CH = 46, AISLE = 26, LABEL = 34, SECTION = 22;
+    const PAD = cabin ? 40 : 14;
     const xs = []; let x = PAD + LABEL;
     cols.forEach((c) => { xs.push(x); x += c ? CW + 4 : AISLE; });
     const width = x + PAD;
-    let y = PAD + 20 + (spec.title ? 26 : 0);
+    const NOSE = cabin ? 110 : 0;
+    let y = 14 + 20 + (spec.title ? 26 : 0) + NOSE;
     let svg = '';
-    if (spec.title) svg += `<text x="${width / 2}" y="${PAD + 16}" text-anchor="middle" class="dg-title">${esc(clip(spec.title, 60))}</text>`;
+    if (spec.title) svg += `<text x="${width / 2}" y="${14 + 16}" text-anchor="middle" class="dg-title">${esc(clip(spec.title, 60))}</text>`;
+    const cabinTop = y - 24;
     cols.forEach((c, i) => { if (c) svg += `<text x="${xs[i] + CW / 2}" y="${y - 6}" text-anchor="middle" class="dg-head">${esc(clip(c, 4))}</text>`; });
     rows.forEach((row) => {
       const sec = sectionAt(row);
@@ -62,6 +67,10 @@
         y += SECTION;
       }
       svg += `<text x="${PAD + LABEL - 8}" y="${y + CH / 2 + 5}" text-anchor="end" class="dg-head">${esc(clip(row, 4))}</text>`;
+      if (exits.has(String(row))) {
+        svg += `<g class="dg-exit"><rect x="${PAD - 30}" y="${y + CH / 2 - 9}" width="26" height="18" rx="4"/><text x="${PAD - 17}" y="${y + CH / 2 + 4}" text-anchor="middle">EXIT</text></g>` +
+          `<g class="dg-exit"><rect x="${width - PAD + 4}" y="${y + CH / 2 - 9}" width="26" height="18" rx="4"/><text x="${width - PAD + 17}" y="${y + CH / 2 + 4}" text-anchor="middle">EXIT</text></g>`;
+      }
       cols.forEach((c, i) => {
         if (!c) return;
         const key = (row + c).toUpperCase().replace(/\s+/g, '');
@@ -76,9 +85,19 @@
       });
       y += CH + 6;
     });
-    const height = y + PAD;
+    const height = y + (cabin ? 70 : 14);
+    if (cabin) {
+      // An airplane outline: a rounded nose at the top, straight sides, and a tapered tail end.
+      const l = PAD - 34, r = width - PAD + 34, mid = width / 2, top = cabinTop - NOSE + 10, bottom = height - 10;
+      const outline = `M ${l} ${cabinTop} C ${l} ${top + 30}, ${mid - 40} ${top}, ${mid} ${top} C ${mid + 40} ${top}, ${r} ${top + 30}, ${r} ${cabinTop} L ${r} ${bottom - 40} Q ${r} ${bottom}, ${mid + 30} ${bottom} L ${mid - 30} ${bottom} Q ${l} ${bottom}, ${l} ${bottom - 40} Z`;
+      const cockpit = `M ${mid - 34} ${top + 46} Q ${mid} ${top + 26}, ${mid + 34} ${top + 46}`;
+      svg = `<path d="${outline}" class="dg-cabin"/><path d="${cockpit}" class="dg-cockpit"/>` + svg;
+    }
     let legend = '';
-    if (people.length) legend = `<div class="dg-legend">${people.slice(0, 30).map((p) => `<span><i style="background:${colorFor(p)}"></i>${esc(p)}</span>`).join('')}</div>`;
+    const keyItems = Array.isArray(spec.legend) && spec.legend.length
+      ? spec.legend.slice(0, 20).map((k) => ({ label: k && k.label, color: color(k && k.color, '#9ca3af') }))
+      : people.slice(0, 30).map((p) => ({ label: p, color: colorFor(p) }));
+    if (keyItems.length) legend = `<div class="dg-legend">${keyItems.map((k) => `<span><i style="background:${k.color}"></i>${esc(clip(k.label, 40))}</span>`).join('')}</div>`;
     if (spec.note) legend += `<p class="dg-note">${esc(clip(spec.note, 300))}</p>`;
     return frame(svgTag(width, height, spec.title || 'Seat chart', svg), legend);
   }
@@ -97,6 +116,13 @@
     svg += `<rect x="${ox}" y="${oy}" width="${W * U}" height="${H * U}" rx="10" class="dg-floor"/>`;
     for (let i = 1; i < W; i++) svg += `<line x1="${ox + i * U}" x2="${ox + i * U}" y1="${oy}" y2="${oy + H * U}" class="dg-grid"/>`;
     for (let j = 1; j < H; j++) svg += `<line y1="${oy + j * U}" y2="${oy + j * U}" x1="${ox}" x2="${ox + W * U}" class="dg-grid"/>`;
+    (Array.isArray(spec.zones) ? spec.zones : []).slice(0, 20).forEach((z) => {
+      if (!z) return;
+      const zx = ox + num(z.x, 0) * U, zy = oy + num(z.y, 0) * U, zw = Math.max(0.5, num(z.w, 2)) * U, zh = Math.max(0.5, num(z.h, 2)) * U;
+      const c = color(z.color, '#9ca3af');
+      svg += `<g><rect x="${zx}" y="${zy}" width="${zw}" height="${zh}" rx="8" style="fill:${c};stroke:${c}" class="dg-zone"/>` +
+        `<text x="${zx + 8}" y="${zy + 16}" class="dg-zonelabel" style="fill:${c}">${esc(clip(z.label, 30))}</text></g>`;
+    });
     svg += '<defs><marker id="dg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="dg-arrowhead"/></marker></defs>';
     const items = (Array.isArray(spec.items) ? spec.items : []).slice(0, 120);
     const people = [];
@@ -123,11 +149,18 @@
     });
     (Array.isArray(spec.arrows) ? spec.arrows : []).slice(0, 60).forEach((a) => {
       if (!a || !Array.isArray(a.from) || !Array.isArray(a.to)) return;
-      const x1 = ox + num(a.from[0], 0) * U, y1 = oy + num(a.from[1], 0) * U, x2 = ox + num(a.to[0], 0) * U, y2 = oy + num(a.to[1], 0) * U;
+      let x1 = ox + num(a.from[0], 0) * U, y1 = oy + num(a.from[1], 0) * U, x2 = ox + num(a.to[0], 0) * U, y2 = oy + num(a.to[1], 0) * U;
+      const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+      const near = (px, py) => items.some((it) => it && (it.shape || 'circle') === 'circle' && Math.hypot(ox + num(it.x, 0) * U - px, oy + num(it.y, 0) * U - py) < U * 0.3);
+      if (len > U && near(x1, y1)) { x1 += ux * U * 0.48; y1 += uy * U * 0.48; }       // start at the edge of a person's circle
+      if (len > U && near(x2, y2)) { x2 -= ux * U * 0.5; y2 -= uy * U * 0.5; }
       svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="dg-arrow" marker-end="url(#dg-arrow)"/>`;
-      if (a.label) svg += `<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" class="dg-arrowlabel">${esc(clip(a.label, 24))}</text>`;
+      // label beside the middle of the arrow, on the side away from the line
+      const nx = -uy, ny = ux, side = ny > 0 ? -1 : 1;
+      if (a.label) svg += `<text x="${(x1 + x2) / 2 + nx * 12 * side}" y="${(y1 + y2) / 2 + ny * 12 * side + 4}" text-anchor="middle" class="dg-arrowlabel">${esc(clip(a.label, 24))}</text>`;
     });
     let legend = '';
+    if (Array.isArray(spec.legend) && spec.legend.length) legend = `<div class="dg-legend">${spec.legend.slice(0, 20).map((k) => `<span><i style="background:${color(k && k.color, '#9ca3af')}"></i>${esc(clip(k && k.label, 40))}</span>`).join('')}</div>`;
     if (spec.note) legend += `<p class="dg-note">${esc(clip(spec.note, 300))}</p>`;
     return frame(svgTag(width, height, spec.title || 'Layout', svg), legend);
   }
@@ -239,6 +272,11 @@
   .dg-arrow { stroke: #57534e; stroke-width: 2; stroke-dasharray: 6 4; }
   .dg-arrowhead { fill: #57534e; }
   .dg-arrowlabel { font-size: 11px; fill: #57534e; paint-order: stroke; stroke: #fafaf9; stroke-width: 3px; }
+  .dg-cabin { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 2; }
+  .dg-cockpit { fill: none; stroke: #94a3b8; stroke-width: 3; stroke-linecap: round; }
+  .dg-exit rect { fill: #dc2626; } .dg-exit text { font-size: 8px; font-weight: 800; fill: #fff; letter-spacing: .03em; }
+  .dg-zone { fill-opacity: .1; stroke-opacity: .55; stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .dg-zonelabel { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
   .dg-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; font-size: 13px; color: #374151; }
   .dg-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .dg-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }

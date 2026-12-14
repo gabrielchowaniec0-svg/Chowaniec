@@ -81,6 +81,44 @@
         }
 
         /* Rendered Markdown (Tailwind preflight strips default element styles) */
+        /* Live editor: formatted while editing, Markdown marks faint */
+        .lv { min-height: 55vh; padding: 1.1rem 1.25rem 2rem; border: 1px solid var(--line-strong); border-radius: 1rem; background: var(--surface, #fff); outline: none; font-family: Outfit, system-ui, sans-serif; font-size: 16px; line-height: 1.7; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--text); text-transform: none; letter-spacing: normal; }
+        .lv:focus { border-color: var(--text); }
+        .lv.lv-readonly { background: var(--surface-2, #fafafa); }
+        .lv-ln { min-height: 1.7em; }
+        .lv .mk { color: var(--faint); opacity: .55; font-weight: 400; font-style: normal; text-decoration: none; font-family: 'JetBrains Mono', monospace; font-size: .82em; }
+        .lv strong { font-weight: 650; color: var(--text); }
+        .lv em { font-style: italic; }
+        .lv s { text-decoration: line-through; color: var(--muted); }
+        .lv code { font-family: 'JetBrains Mono', monospace; font-size: .86em; background: var(--surface-3); border-radius: 5px; padding: 0 .2rem; }
+        .lv .lv-a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); cursor: text; }
+        .lv-h1, .lv-h2, .lv-h3 { font-family: 'Playfair Display', serif; color: var(--text); line-height: 1.35; }
+        .lv-h1 { font-size: 1.75rem; margin-top: .6rem; }
+        .lv-h2 { font-size: 1.35rem; margin-top: .5rem; }
+        .lv-h3 { font-size: 1.12rem; margin-top: .4rem; }
+        .lv-h4, .lv-h5, .lv-h6 { font-size: .85rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+        .lv-h1 .mk, .lv-h2 .mk, .lv-h3 .mk { font-size: .55em; vertical-align: middle; }
+        .lv-quote { border-left: 3px solid var(--line-strong); padding-left: .75rem; color: var(--muted); font-style: italic; }
+        .lv-li { padding-left: 1.6em; text-indent: -1.6em; }
+        .lv-li.lv-d1 { margin-left: 1.2em; } .lv-li.lv-d2 { margin-left: 2.4em; } .lv-li.lv-d3, .lv-li.lv-d4 { margin-left: 3.6em; }
+        .lv .lv-bullet { opacity: .8; }
+        .lv-done { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+        .lv .lv-cb { display: inline-block; position: relative; width: 1.05em; height: 1.05em; margin-right: .15em; vertical-align: -0.15em; border: 1.5px solid var(--line-strong); border-radius: 5px; color: transparent; font-size: 1em; overflow: hidden; text-indent: 0; line-height: 1; cursor: pointer; font-family: 'JetBrains Mono', monospace; letter-spacing: -1em; }
+        .lv .lv-cb.on { background: var(--text); border-color: var(--text); }
+        .lv .lv-cb.on::after { content: ''; position: absolute; left: 32%; top: 12%; width: 30%; height: 55%; border: solid var(--surface, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg); letter-spacing: normal; }
+        .lv-hr { color: var(--faint); border-bottom: 1px dashed var(--line-strong); line-height: 1.2; margin-bottom: .5rem; }
+        .lv-code { font-family: 'JetBrains Mono', monospace; font-size: .85em; background: var(--surface-3); padding: 0 .6rem; white-space: pre-wrap; }
+        .lv-fence { opacity: .8; }
+        .lv-table { font-family: 'JetBrains Mono', monospace; font-size: .85em; white-space: pre; overflow-x: auto; }
+        .lv-blk { cursor: pointer; border-radius: 12px; margin: .3rem -.4rem; padding: 0 .4rem; transition: background-color .15s; white-space: normal; font-size: 15px; }
+        .lv-blk:hover { background: var(--surface-3); }
+        .lv-blk > *:first-child { margin-top: .3rem; } .lv-blk > *:last-child { margin-bottom: .3rem; }
+        .lv { position: relative; }
+        .raw-switch { position: relative; width: 30px; height: 18px; border-radius: 999px; background: var(--line-strong); transition: background-color .2s; flex: none; }
+        .raw-switch i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s; }
+        #btn-raw[aria-checked="true"] { color: var(--text); }
+        #btn-raw[aria-checked="true"] .raw-switch { background: var(--text); }
+        #btn-raw[aria-checked="true"] .raw-switch i { transform: translateX(12px); }
         .md-preview { font-size: 15px; line-height: 1.7; color: var(--text-2); overflow-wrap: anywhere; }
         .md-preview > *:first-child { margin-top: 0; }
         .md-preview > *:last-child { margin-bottom: 0; }
@@ -276,6 +314,9 @@
                                         <i data-lucide="columns-2" class="w-3.5 h-3.5"></i> Split
                                     </button>
                                 </div>
+                                <button id="btn-raw" type="button" role="switch" aria-checked="false" title="Show the plain Markdown text" class="self-start sm:self-auto min-h-[40px] px-3 rounded-full text-xs font-medium text-gray-500 hover:text-black flex items-center gap-2">
+                                    <span class="raw-switch" aria-hidden="true"><i></i></span>Show raw
+                                </button>
                                 <div id="md-toolbar" class="flex items-center gap-0.5 overflow-x-auto no-scrollbar -mx-1 px-1" role="toolbar" aria-label="Formatting">
                                     <button type="button" data-format="heading" title="Heading" class="fmt-btn shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-black disabled:opacity-30 disabled:pointer-events-none"><i data-lucide="heading" class="w-4 h-4"></i></button>
                                     <button type="button" data-format="bold" title="Bold (Ctrl+B)" class="fmt-btn shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-50 hover:text-black disabled:opacity-30 disabled:pointer-events-none"><i data-lucide="bold" class="w-4 h-4"></i></button>
@@ -291,7 +332,8 @@
                             <!-- Body -->
                             <div id="editor-body" class="grid gap-4">
                                 <div id="pane-write" class="min-w-0 text-xs font-mono">
-                                    <label for="note-body" class="block text-gray-400 uppercase tracking-widest mb-1.5">Markdown</label>
+                                    <label id="write-label" for="note-body" class="block text-gray-400 uppercase tracking-widest mb-1.5">Markdown</label>
+                                    <div id="live-host" class="hidden"></div>
                                     <textarea id="note-body" spellcheck="true" class="w-full h-[55vh] min-h-[300px] lg:h-[60vh] bg-gray-50 border border-gray-200 rounded-2xl px-4 py-4 sm:px-5 outline-none focus:border-black focus:bg-white text-gray-800 resize-y transition-colors"></textarea>
                                 </div>
                                 <div id="pane-preview" class="hidden min-w-0">
@@ -403,6 +445,7 @@
 
     <script src="https://unpkg.com/@daily-co/daily-js@0.93.0/dist/daily.js"></script>
     <script src="diagrams.js"></script>
+    <script src="live-editor.js"></script>
     <script src="notes.js"></script>
     <script src="live.js"></script>
 </body>

@@ -50,24 +50,35 @@ how they like their notes). Use scope "family" for facts about shared plans ever
 Don't save things that are only in this one note, and never save passwords, codes or card numbers. Use forget when asked to.
 
 ## Diagrams
-When a picture helps, or when asked for a chart, seating, assignment chart or layout, put a diagram in the answer as a fenced
-code block. Keep normal Markdown text around it. Three kinds work:
+When a picture helps, or when asked for a chart, seating, assignment chart, map or layout, put a diagram in the answer as a fenced
+code block, with normal Markdown around it. Before drawing, work out the facts from the note (and other notes): who, how many,
+which seats or places, what order. Never invent people or details that aren't in the notes or the request; leave gaps empty.
+Three kinds work:
 
-1) Seat or assignment charts (planes, buses, theater rows, tables). A \`\`\`diagram block with JSON:
-{"type":"seats","title":"Flight to Kraków","columns":["A","B","C","","D","E","F"],"rows":{"from":10,"to":14},
- "seats":{"10A":"Gabriel","10B":"Lily"},"blocked":["12C"],"sections":[{"from":10,"to":11,"label":"Economy Plus"}],"note":"Window seats are A and F"}
- "" in columns is an aisle. rows may also be a list like ["A","B","C"] for theater rows. Seat keys are row + column.
- Optional "colors": {"Gabriel":"orange"} to color people.
+1) Seat or assignment charts (planes, buses, trains, theater rows, classroom or dinner tables). A \`\`\`diagram block with JSON:
+{"type":"seats","title":"UA 950 · ORD → KRK","cabin":true,"columns":["A","B","C","","D","E","F"],"rows":{"from":10,"to":14},
+ "seats":{"10A":"Gabriel","10B":"Lily"},"blocked":["12C"],"exits":[12],"sections":[{"from":10,"to":11,"label":"Economy Plus"}],
+ "colors":{"Gabriel":"orange"},"legend":[{"label":"Family","color":"orange"}],"note":"Window seats are A and F"}
+ - "" in columns is an aisle. Use real layouts: 737/A320 are ABC-DEF, 787 is ABC-DEF-GHJ (3-3-3, no I), A330 is AC-DEFG-HK, regional jets AC-DF.
+ - rows may be {"from","to"} or a list like ["A","B","C"] for theater rows. Seat keys are row + column ("12A", "C7").
+ - "cabin": true draws an airplane outline (nose at the top) — use it for planes only. "exits" marks exit rows.
+ - Keep families together and give each group one color; list them in "legend".
 
-2) Placement layouts (stage blocking, room or table placement, a floor plan, a parking plan). A \`\`\`diagram block with JSON:
-{"type":"layout","title":"Act 1 opening","width":12,"height":8,"top":"Upstage","bottom":"Audience",
- "items":[{"label":"Lily","x":3,"y":5,"shape":"circle","color":"blue"},{"label":"Couch","x":5,"y":2,"w":3,"h":1,"shape":"rect","color":"gray"}],
- "arrows":[{"from":[3,5],"to":[7,5],"label":"crosses"}]}
- x,y are grid units from the top-left (x across, y down); w,h are sizes (default 1). shape: circle, rect or label.
- Colors: red, orange, amber, yellow, green, teal, blue, indigo, purple, pink, gray, black.
+2) Placement layouts (stage blocking, room or table placement, floor plans, seating around tables, parking, a field). A \`\`\`diagram block:
+{"type":"layout","title":"Act 1 · Scene 2","width":12,"height":8,"top":"Upstage","bottom":"Audience (downstage)",
+ "zones":[{"label":"Backstage left","x":0,"y":0,"w":2,"h":8,"color":"gray"}],
+ "items":[{"label":"Lily","x":3,"y":5,"shape":"circle","color":"blue"},{"label":"Couch","x":6,"y":2,"w":3,"h":1,"shape":"rect","color":"gray"},
+          {"label":"Door","x":11,"y":1,"shape":"label"}],
+ "arrows":[{"from":[3,5],"to":[7,5],"label":"crosses on line 4"}],"legend":[{"label":"Cast","color":"blue"}]}
+ - x,y are grid units from the top-left (x across, y down). For circle, rect and label, x,y is the CENTER; w,h are the size (default 1).
+ - Zones are big labeled areas (x,y is their top-left corner), drawn under everything.
+ - Plan the grid so nothing overlaps: keep circles at least 1.5 apart, keep everything inside 0..width and 0..height,
+   and leave room for the name drawn under each circle. People are circles, furniture/props are rects, signs are labels.
+ - On a stage, upstage is the top and the audience is the bottom; stage left is the right side of the picture.
 
-3) Anything else (flowcharts, timelines, schedules as a gantt, family or org charts, pie charts): a \`\`\`mermaid block with valid
- Mermaid syntax. Keep labels short and quote labels that contain punctuation.
+3) Anything else (flowcharts, timelines, schedules as a gantt, family or org charts, pie charts, mind maps): a \`\`\`mermaid block.
+ Use only standard Mermaid: start with flowchart TD/LR, sequenceDiagram, gantt, pie, timeline, mindmap or classDiagram.
+ Give every node an id and put text in quotes when it has punctuation: A["Pick up costumes (Sat)"]. One statement per line.
 
 Make sure every diagram's JSON is valid (double quotes, no comments, no trailing commas).`;
 
@@ -81,6 +92,37 @@ const TOOLS = [
   { name: 'forget', description: 'Remove a remembered fact by the number shown in the memory list.',
     input_schema: { type: 'object', properties: { number: { type: 'integer' }, scope: { type: 'string', enum: ['me', 'family'] } }, required: ['number', 'scope'] } }
 ];
+
+// Finds diagrams that cannot be drawn, so the AI can fix them before the family sees them.
+const MERMAID_START = /^(flowchart|graph|sequenceDiagram|gantt|pie|timeline|mindmap|classDiagram|stateDiagram(-v2)?|erDiagram|journey|quadrantChart|gitGraph|xychart-beta|block-beta)\b/;
+function diagramProblems(markdown) {
+  const problems = [];
+  const re = /```(diagram|mermaid)[^\n]*\n([\s\S]*?)```/g;
+  let m;
+  while ((m = re.exec(markdown))) {
+    const body = m[2].trim();
+    if (m[1] === 'diagram') {
+      let spec;
+      try { spec = JSON.parse(body); } catch (e) { problems.push(`A diagram block is not valid JSON (${e.message}).`); continue; }
+      if (!spec || !['seats', 'layout'].includes(spec.type)) { problems.push('A diagram block needs "type": "seats" or "layout".'); continue; }
+      if (spec.type === 'layout') {
+        const W = Number(spec.width) || 10, H = Number(spec.height) || 6;
+        const pts = (spec.items || []).filter((it) => it && (it.shape || 'circle') === 'circle');
+        (spec.items || []).forEach((it) => { if (it && (it.x < 0 || it.y < 0 || it.x > W || it.y > H)) problems.push(`"${it.label}" is outside the ${W}×${H} grid.`); });
+        for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+          if (Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) < 1.2) problems.push(`"${pts[i].label}" and "${pts[j].label}" overlap; move them apart.`);
+        }
+      }
+      if (spec.type === 'seats' && spec.seats && typeof spec.seats === 'object') {
+        const cols = (spec.columns || []).filter(Boolean).map(String);
+        Object.keys(spec.seats).forEach((k) => { if (cols.length && !cols.some((c) => k.toUpperCase().endsWith(c.toUpperCase()) || k.toUpperCase().startsWith(c.toUpperCase()))) problems.push(`Seat "${k}" uses a column that is not in "columns".`); });
+      }
+    } else if (!MERMAID_START.test(body)) {
+      problems.push('A mermaid block does not start with a known diagram type (for example "flowchart TD").');
+    }
+  }
+  return [...new Set(problems)].slice(0, 8);
+}
 
 async function readMemory(scope, name) {
   const data = await memStore().get(memKey(scope, name), { type: 'json' });
@@ -233,14 +275,14 @@ export default async (req) => {
     const started = Date.now();
     let response;
     for (let round = 0; ; round++) {
-      const last = round >= MAX_ROUNDS || Date.now() - started > 35000;
+      const last = round >= MAX_ROUNDS || Date.now() - started > 30000;
       response = await client.messages.create({
         model: Netlify.env.get('NOTES_AI_MODEL') || 'claude-opus-5-5',
         max_tokens: 16000,
         system,
         messages,
         ...(useTools ? { tools: TOOLS, tool_choice: last ? { type: 'none' } : { type: 'auto' } } : {}),
-        output_config: { effort: 'low' }
+        output_config: { effort: body.mode === 'diagram' ? 'medium' : 'low' }
       });
       if (response.stop_reason !== 'tool_use') break;
       messages.push({ role: 'assistant', content: response.content });
@@ -255,7 +297,18 @@ export default async (req) => {
       messages.push({ role: 'user', content: results });
     }
     if (response.stop_reason === 'refusal') return json(422, { error: 'The AI declined this request.' });
-    const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    let text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    // One self-check: if a diagram can't be drawn (or people overlap), ask for a corrected answer.
+    const problems = useTools ? diagramProblems(text) : [];
+    if (problems.length && Date.now() - started < 40000) {
+      try {
+        messages.push({ role: 'assistant', content: text });
+        messages.push({ role: 'user', content: `Your diagram has problems:\n- ${problems.join('\n- ')}\nReply with the whole answer again, fixed. Same format, no comments about the fix.` });
+        const fixed = await client.messages.create({ model: Netlify.env.get('NOTES_AI_MODEL') || 'claude-opus-5-5', max_tokens: 16000, system, messages, output_config: { effort: 'low' } });
+        const t2 = fixed.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+        if (t2 && diagramProblems(t2).length < problems.length) text = t2;
+      } catch (e) { console.error('Notes AI diagram fix failed:', e && e.message); }
+    }
     if (!text) return json(502, { error: 'The AI returned an empty answer. Please try again.' });
     return json(200, { markdown: text, truncated: response.stop_reason === 'max_tokens', remembered: ctx.saved, forgot: ctx.forgot, read: ctx.read.length });
   } catch (error) {
