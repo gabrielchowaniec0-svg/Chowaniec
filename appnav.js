@@ -153,6 +153,7 @@
     '.ch-more__tile{width:58px;height:58px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(150deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c) 70%);',
     'box-shadow:inset 0 -2px 0 rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.3),0 8px 16px -8px color-mix(in srgb,var(--c) 80%,transparent);transition:transform .3s cubic-bezier(.34,1.4,.5,1)}',
     '.ch-more__tile svg{width:26px;height:26px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.2))}',
+    '.ch-more__tile--app{background:none;box-shadow:none;border-radius:29%}',
     '.ch-more__item:hover .ch-more__tile{transform:translateY(-2px)}',
     '.ch-more__item:active .ch-more__tile{transform:scale(.9)}',
     '.ch-sheet.is-open .ch-more__item{animation:ch-more-in .45s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0) * 22ms + 60ms)}',
@@ -383,6 +384,36 @@
 
   // ---------- "More" sheet ----------
   var moreSheet = null;
+  // The detailed app icons live in /app-icons.js; until it has loaded, a plain coloured tile stands in.
+  function appIcons() { return window.ChowaniecAppIcons || null; }
+  function moreTile(m) {
+    var AI = appIcons(), id = AI ? AI.forHref(m.href) : '';
+    if (id) return '<span class="ch-more__tile ch-more__tile--app">' + AI.html(id) + '</span>';
+    return '<span class="ch-more__tile" style="--c:' + m.c + '">' + icon(m.icon, 26) + '</span>';
+  }
+  function upgradeMoreTiles() {
+    var el = document.getElementById('ch-more');
+    if (!el || !appIcons()) return;
+    MORE.forEach(function (m) {
+      var tile = el.querySelector('.ch-more__item[href="' + m.href + '"] .ch-more__tile:not(.ch-more__tile--app)');
+      if (!tile) return;
+      var badge = tile.querySelector('.ch-badge'), tmp = document.createElement('div');
+      tmp.innerHTML = moreTile(m);
+      var fresh = tmp.firstChild;
+      if (!fresh.classList.contains('ch-more__tile--app')) return;
+      if (badge) { fresh.style.position = 'relative'; fresh.appendChild(badge); }
+      tile.parentNode.replaceChild(fresh, tile);
+    });
+  }
+  if (!appIcons()) {
+    window.addEventListener('chowaniec-app-icons', upgradeMoreTiles);
+    if (!document.querySelector('script[src$="/app-icons.js"]')) {
+      var aiScript = document.createElement('script');
+      aiScript.src = '/app-icons.js';
+      aiScript.async = true;
+      (document.head || root).appendChild(aiScript);
+    }
+  }
   function buildMore() {
     if (moreSheet) return moreSheet;
     injectCss();
@@ -399,7 +430,7 @@
       '<button type="button" class="ch-iconbtn" data-sheet-close aria-label="Close">' + icon('x', 22) + '</button></div>' +
       '<div class="ch-more__grid">' + MORE.map(function (m, i) {
         var here = path.indexOf(m.href) === 0;
-        return '<a class="ch-more__item" href="' + m.href + '" style="--i:' + i + '"' + (here ? ' aria-current="page"' : '') + '><span class="ch-more__tile" style="--c:' + m.c + '">' + icon(m.icon, 26) + '</span><span>' + esc(m.label) + '</span></a>';
+        return '<a class="ch-more__item" href="' + m.href + '" style="--i:' + i + '"' + (here ? ' aria-current="page"' : '') + '>' + moreTile(m) + '<span>' + esc(m.label) + '</span></a>';
       }).join('') + '</div>' +
       (u.name ? '<a class="ch-more__me" href="/settings/">' + avatar(u.name) + '<span><b>' + esc(u.name) + '</b><small>Profile, theme and notifications</small></span>' + icon('chevronRight', 18) + '</a>' : '') +
       (u.name && u.name !== 'Guest' ? '<button type="button" class="ch-more__me" data-feedback style="width:100%;border:0;font:inherit;text-align:left;cursor:pointer;margin-top:8px"><span class="ch-more__tile" style="--c:#7c3aed;width:40px;height:40px">' + icon('sparkles', 20) + '</span><span><b>Idea or problem?</b><small>Tell Gabriel, with a screenshot</small></span>' + icon('chevronRight', 18) + '</button>' : '') +
