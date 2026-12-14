@@ -11,7 +11,8 @@
         { id: 'all', name: 'All', icon: 'notebook' },
         { id: 'mine', name: 'Mine', icon: 'pencil' },
         { id: 'shared', name: 'Shared', icon: 'users' },
-        { id: 'meeting', name: 'Meeting Notes', icon: 'video' }
+        { id: 'meeting', name: 'Meeting Notes', icon: 'video' },
+        { id: 'tasks', name: 'My tasks', icon: 'list-checks' }
     ];
 
     const AI_LABELS = {
@@ -336,10 +337,111 @@
         }).join('');
     }
 
+    // --- MY TASKS: every open checklist item that's mine, across all notes ---
+    async function loadMyTasks() {
+        try {
+            const data = await api(`${API}?mytasks=1`);
+            state.myTasks = data.items || [];
+            state.myTasksError = '';
+        } catch (e) {
+            if (!state.myTasks) state.myTasksError = e.status === 0 ? 'You’re offline. My tasks needs a connection.' : e.message;
+        }
+        if (state.filter === 'tasks') renderList();
+    }
+
+    function renderMyTasks(container, countEl) {
+        if (!state.myTasks) {
+            countEl.textContent = state.myTasksError ? 'Could not load' : 'Loading…';
+            container.innerHTML = state.myTasksError ? `<p class="text-sm text-red-600 p-4">${escapeHtml(state.myTasksError)}</p>` : '<div class="sk" style="height:60px"></div><div class="sk" style="height:60px"></div>';
+            return;
+        }
+        const q = state.search.trim().toLowerCase();
+        const items = state.myTasks.filter((t) => !q || (t.text + ' ' + t.noteTitle).toLowerCase().includes(q));
+        countEl.textContent = `${items.length} ${items.length === 1 ? 'task' : 'tasks'} for you`;
+        if (!items.length) {
+            container.innerHTML = `<div class="bg-white p-8 rounded-3xl border border-gray-100 text-center space-y-3">
+                <i data-lucide="party-popper" class="w-8 h-8 text-gray-300 mx-auto"></i>
+                <h3 class="text-lg font-medium text-black">Nothing on your plate</h3>
+                <p class="text-xs text-gray-400 font-light">Tasks show up here when a checklist item mentions you, like “@${escapeHtml(state.user.name)}” or “${escapeHtml(state.user.name)}: …”.</p></div>`;
+            icons();
+            return;
+        }
+        const now = Date.now();
+        const due = (t) => {
+            if (!t.due) return '';
+            const late = t.due < now;
+            const label = new Date(t.due).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            return `<span class="text-[11px] font-medium ${late ? 'text-red-600' : 'text-orange-600'}">${late ? 'Overdue · ' : ''}${escapeHtml(label)}</span>`;
+        };
+        const clean = (text) => escapeHtml(text.replace(/⏰\s*\S+\s+\S+/, '').replace(/\*\*/g, '').trim());
+        container.innerHTML = items.map((t) => `
+            <div class="task-row bg-white px-4 py-3 rounded-2xl border border-gray-100 flex items-start gap-3">
+                <button type="button" data-tick="${escapeHtml(t.noteId)}" data-index="${t.index}" data-text="${escapeHtml(t.text)}" aria-label="Done: ${clean(t.text)}" class="shrink-0 mt-0.5 w-6 h-6 rounded-md border-2 border-gray-300 hover:border-black flex items-center justify-center"></button>
+                <div class="min-w-0 flex-1">
+                    <p class="text-sm text-gray-800">${clean(t.text)}</p>
+                    <button type="button" data-open-note="${escapeHtml(t.noteId)}" class="text-[11px] text-gray-400 hover:text-black mr-2">${escapeHtml(t.noteTitle)}</button>${due(t)}
+                </div>
+            </div>`).join('');
+        icons();
+    }
+
+    async function tickMyTask(btn) {
+        btn.disabled = true;
+        btn.classList.add('bg-black', 'border-black');
+        btn.innerHTML = '<i data-lucide="check" class="w-4 h-4 text-white"></i>';
+        icons();
+        try {
+            await api(API, { method: 'PUT', body: { id: btn.dataset.tick, action: 'toggle', index: Number(btn.dataset.index), checked: true, text: btn.dataset.text } });
+            state.myTasks = state.myTasks.filter((t) => !(t.noteId === btn.dataset.tick && t.index === Number(btn.dataset.index)));
+            setTimeout(() => { renderList(); loadMyTasks(); }, 450);
+        } catch (e) {
+            toast(e.message, 'error');
+            loadMyTasks();
+        }
+    }
+
+    // --- ASK YOUR NOTES: a question typed in Search is answered by the AI from all your notes ---
+    const looksLikeQuestion = (q) => /\?\s*$/.test(q.trim()) || (/^(what|when|where|who|why|how|which|did|do|does|is|are|was|were|can|should|find|show|list)\b/i.test(q.trim()) && q.trim().split(/\s+/).length >= 3);
+    function askNotes(question) {
+        if (state.ai && state.ai.controller) state.ai.controller.abort();
+        const controller = new AbortController();
+        const ai = { mode: 'ask', status: 'loading', markdown: '', error: '', controller, global: true, question };
+        state.ai = ai;
+        renderAi();
+        showModal('ai-modal');
+        api(AI_API, {
+            method: 'POST', signal: controller.signal, timeout: AI_TIMEOUT_MS,
+            body: { mode: 'ask', markdown: '', title: 'All notes', editable: false,
+                instruction: `Answer this question from the family's notes: ${question}\nSearch the notes (try a few different words), read the ones that matter, and answer in a few short lines. Link every note you used. If the notes don't say, say so.` }
+        }).then((data) => {
+            if (state.ai !== ai) return;
+            ai.status = 'done';
+            ai.markdown = data.markdown || '';
+            ai.read = Number(data.read) || 0;
+        }).catch((e) => {
+            if (state.ai !== ai || e.name === 'AbortError') return;
+            ai.status = 'error';
+            ai.error = e.message || 'The AI could not answer.';
+        }).finally(() => { if (state.ai === ai) renderAi(); });
+    }
+
+    // --- MEETING FEEDBACK: pick a meeting; the AI proposes edits to this note from what was said about it ---
+    function openFeedbackPicker() {
+        closeMenus();
+        const meetings = state.notes.filter((n) => n.source === 'agent' || n.meetingCode).slice(0, 12);
+        $('pick-list').innerHTML = meetings.length ? meetings.map((n) => `
+            <button type="button" data-pick="${escapeHtml(n.id)}" data-title="${escapeHtml(n.title)}" class="w-full text-left px-4 py-3 rounded-2xl border border-gray-100 hover:border-black">
+                <span class="block text-sm font-medium text-black">${escapeHtml(n.title)}</span>
+                <span class="block text-[11px] text-gray-400">${escapeHtml(new Date(n.updatedAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span>
+            </button>`).join('') : '<p class="text-sm text-gray-500">No meeting notes yet. They appear when the Meeting Agent runs in Meet.</p>';
+        showModal('pick-modal');
+    }
+
     function renderList() {
         renderFilters();
         const container = $('notes-list');
         const countEl = $('list-count');
+        if (state.filter === 'tasks') return renderMyTasks(container, countEl);
 
         if (!state.listLoaded) {
             countEl.textContent = state.listError ? 'Could not load' : 'Loading…';
@@ -360,6 +462,8 @@
 
         const list = filteredNotes();
         countEl.textContent = `${list.length} ${list.length === 1 ? 'note' : 'notes'}`;
+        const askRow = looksLikeQuestion(state.search) ? `<button type="button" data-ask-notes class="w-full text-left bg-violet-50 border border-violet-100 hover:border-violet-300 px-4 py-3 rounded-2xl flex items-center gap-3">
+                <i data-lucide="sparkles" class="w-4 h-4 text-violet-600 shrink-0"></i><span class="text-sm text-violet-900">Ask the AI: <b>${escapeHtml(state.search.trim())}</b></span></button>` : '';
 
         if (state.notes.length === 0) {
             container.innerHTML = `
@@ -374,7 +478,7 @@
         }
 
         if (list.length === 0) {
-            container.innerHTML = `
+            container.innerHTML = askRow + `
                 <div class="bg-white p-8 rounded-3xl border border-dashed border-gray-200 text-center space-y-3">
                     <i data-lucide="search-x" class="w-7 h-7 text-gray-300 mx-auto"></i>
                     <h3 class="text-base font-medium text-black">Nothing matches</h3>
@@ -386,7 +490,7 @@
         }
 
         const activeId = state.current && state.current.id;
-        container.innerHTML = list.map((n) => {
+        container.innerHTML = askRow + list.map((n) => {
             const active = n.id === activeId;
             const mine = n.owner === state.user.name;
             return `
@@ -1579,6 +1683,7 @@
             icons();
             return;
         }
+        if (ai.global) $('ai-title').textContent = 'Answer from your notes';
         if (ai.status === 'loading') {
             body.innerHTML = `
                 <div class="py-10 flex flex-col items-center justify-center gap-3 text-center">
@@ -1601,6 +1706,12 @@
                     ? `<div class="mt-5 pt-4 border-t border-gray-100 space-y-1.5 text-xs text-gray-500">${ai.read ? `<p class="flex items-center gap-2"><i data-lucide="files" class="w-3.5 h-3.5 shrink-0"></i>Looked at ${ai.read} other note${ai.read === 1 ? '' : 's'}</p>` : ''}${(ai.remembered || []).map((m) => `<p class="flex items-start gap-2"><i data-lucide="brain" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Remembered${m.scope === 'family' ? ' for the family' : ''}: ${escapeHtml(m.text)}</span></p>`).join('')}${(ai.forgot || []).map((m) => `<p class="flex items-start gap-2"><i data-lucide="brain" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Forgot: ${escapeHtml(m.text)}</span></p>`).join('')}</div>`
                     : '');
             setMarkdownHtml($('ai-result'), ai.markdown);
+            if (ai.global) {
+                $('ai-title').textContent = 'Answer from your notes';
+                actions.innerHTML = '<div class="hidden sm:block"></div>' + aiButton('ai-copy', 'Copy', 'copy', false) + aiButton('ai-discard', 'Close', 'x', false);
+                icons();
+                return;
+            }
             const insertLabel = ai.mode === 'summarize' ? 'Insert summary' : ai.mode === 'action_items' ? 'Insert items' : 'Insert at end';
             actions.innerHTML =
                 aiButton('ai-replace', 'Replace note', 'replace', true, !editable) +
@@ -1943,10 +2054,16 @@
             const chip = e.target.closest('[data-filter]');
             if (!chip) return;
             state.filter = chip.dataset.filter;
+            if (state.filter === 'tasks') loadMyTasks();
             renderList();
         });
 
         $('notes-list').addEventListener('click', (e) => {
+            const tick = e.target.closest('[data-tick]');
+            if (tick) return tickMyTask(tick);
+            const openIt = e.target.closest('[data-open-note]');
+            if (openIt) return openNote(openIt.dataset.openNote);
+            if (e.target.closest('[data-ask-notes]')) return askNotes(state.search.trim());
             const item = e.target.closest('.note-item');
             if (item) openNote(item.dataset.id);
         });
@@ -1984,6 +2101,12 @@
         });
 
         $('remind-submit').addEventListener('click', submitRemind);
+        $('pick-list').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-pick]');
+            if (!b) return;
+            hideModal('pick-modal');
+            runAi('ask', `Read the meeting note “${b.dataset.title}” (id ${b.dataset.pick}) with read_note. Find every piece of feedback, request, correction or decision in that meeting that is about THIS note (its topic, its plan, its details), and propose edits to this note for each of them with propose_edits. If nothing in the meeting is about this note, say so in one line.`);
+        });
         $('remind-who').addEventListener('click', (e) => {
             const b = e.target.closest('[data-remind-person]');
             if (!b || !state.remind) return;
@@ -2039,6 +2162,8 @@
             const item = e.target.closest('[data-ai]');
             if (!item) return;
             if (item.dataset.ai === 'ask' || item.dataset.ai === 'diagram') openAsk(item.dataset.ai);
+            else if (item.dataset.ai === 'feedback') openFeedbackPicker();
+            else if (item.dataset.ai === 'review') { closeMenus(); runAi('ask', 'Check this note before it is shared with Nicole, a busy adult who reads it quickly on her phone. Do NOT change the note and do not use propose_edits. List what is missing, unclear or wrong: missing dates, times or places; empty sections; tasks without a person; mistakes; anything that contradicts other notes (search them if it helps). Short bullets, most important first. End with one line: **Ready to share** or **Fix these first**.'); }
             else if (item.dataset.ai === 'memory') openMemory();
             else runAi(item.dataset.ai);
         });
@@ -2184,6 +2309,7 @@
         icons();
 
         const deepId = new URLSearchParams(window.location.search).get('id');
+        if (new URLSearchParams(window.location.search).get('filter') === 'tasks') { state.filter = 'tasks'; loadMyTasks(); }
         // The saved list shows straight away; the network copy replaces it a moment later.
         const savedList = Offline.readList();
         if (savedList) {

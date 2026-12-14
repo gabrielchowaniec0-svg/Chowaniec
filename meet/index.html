@@ -212,6 +212,9 @@
           <i data-lucide="captions" class="w-4 h-4"></i>
         </button>
 
+        <button onclick="catchMeUp()" title="Catch me up" aria-label="Catch me up" class="meet-btn w-10 h-10 rounded-full bg-[#3c4043] hover:bg-[#474a4d] flex items-center justify-center text-white">
+          <i data-lucide="history" class="w-4 h-4"></i>
+        </button>
         <button onclick="toggleDrawer('info')" title="Meeting Info" class="meet-btn w-10 h-10 rounded-full bg-[#3c4043] hover:bg-[#474a4d] flex items-center justify-center text-white">
           <i data-lucide="info" class="w-4 h-4"></i>
         </button>
@@ -1358,6 +1361,7 @@
             ${item("copyInviteLink(); toggleDrawer(null)", 'link-2', 'Copy Meeting Link')}
             ${item("openAudioPanel()", 'volume-2', 'Audio Output (Speaker)')}
             ${isHostUser() ? item("toggleDrawer('notify')", 'bell-ring', 'Notify People') : ''}
+            ${item("toggleDrawer(null); catchMeUp()", 'history', 'Catch Me Up')}
             ${item("toggleDrawer('info')", 'info', 'Meeting Info')}
             ${item("toggleCaptions(); toggleDrawer(null)", 'captions', captionsOn ? 'Turn Captions Off' : 'Turn Captions On')}
             ${item("toggleDrawer('agent')", 'bot', 'Meeting Agent & Notes')}

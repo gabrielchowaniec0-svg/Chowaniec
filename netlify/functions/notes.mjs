@@ -5,6 +5,7 @@
 //   PUT    { id, title?, markdown?, shared?, sharedWith?, lockEdit?, lockCheck?, etag? } -> { note, etag }  (409 if etag is stale)
 //   PUT    { id, action: 'toggle', index, checked, text? }     -> { note, etag }  tick/untick one checklist item
 //   DELETE /.netlify/functions/notes?id=<id>     -> { ok: true }
+//   GET    /.netlify/functions/notes?mytasks=1   -> { items: [{ noteId, noteTitle, index, text, due }] }  (open tasks that are mine)
 //   GET    /.netlify/functions/notes?upcoming=1  -> { zone, items: [{ kind, at, label, noteId, noteTitle }] }  (home "Coming up")
 // Reminders (⏰ lines) and countdowns inside notes are kept up to date on every save (../lib/note-reminders.mjs).
 // Permission rules live in ../lib/notes-store.mjs.
@@ -13,7 +14,7 @@ import {
   ID_PATTERN, MAX_MARKDOWN, store, canView, canEdit, canDelete, summary, readNote, listVisible, createNote, writeNote, toggleTask
 } from '../lib/notes-store.mjs';
 import { sendPush } from '../lib/push.mjs';
-import { syncNoteReminders, dropNoteReminders, upcomingFor, pinnedNoteIds } from '../lib/note-reminders.mjs';
+import { syncNoteReminders, dropNoteReminders, upcomingFor, pinnedNoteIds, tasksFor } from '../lib/note-reminders.mjs';
 import { familyTimeZone } from '../lib/group-store.mjs';
 
 async function syncReminders(note) {
@@ -37,6 +38,9 @@ export default async (req) => {
   const url = new URL(req.url);
 
   if (req.method === 'GET') {
+    if (url.searchParams.get('mytasks')) {
+      return json(200, { zone: familyTimeZone(), items: await tasksFor(user) });
+    }
     if (url.searchParams.get('upcoming')) {
       return json(200, { zone: familyTimeZone(), now: Date.now(), items: await upcomingFor(user) });
     }

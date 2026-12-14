@@ -301,6 +301,12 @@
                                     <button type="button" role="menuitem" data-ai="diagram" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
                                         <i data-lucide="layout-grid" class="w-4 h-4 text-gray-400"></i> Make a diagram&hellip;
                                     </button>
+                                    <button type="button" role="menuitem" data-ai="review" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
+                                        <i data-lucide="shield-check" class="w-4 h-4 text-gray-400"></i> Check before sharing
+                                    </button>
+                                    <button type="button" role="menuitem" data-ai="feedback" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
+                                        <i data-lucide="message-square-reply" class="w-4 h-4 text-gray-400"></i> Apply meeting feedback&hellip;
+                                    </button>
                                     <button type="button" role="menuitem" data-ai="memory" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
                                         <i data-lucide="brain" class="w-4 h-4 text-gray-400"></i> What the AI remembers
                                     </button>
@@ -389,6 +395,21 @@
     <div id="ai-typing" role="status" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 sm:bottom-8 z-[65] items-center gap-3 bg-black text-white rounded-full pl-4 pr-1.5 py-1.5 shadow-xl text-xs font-medium">
         <span class="ai-dot"></span>AI is typing&hellip;
         <button type="button" data-action="ai-stop" class="min-h-[36px] px-3 rounded-full bg-white/15 hover:bg-white/25">Finish now</button>
+    </div>
+
+    <!-- Pick a meeting note (for "Apply meeting feedback") -->
+    <div id="pick-modal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-gray-100 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-start gap-4">
+                <div>
+                    <span class="text-[10px] font-mono uppercase tracking-widest text-gray-400 block">AI Assistant</span>
+                    <h3 class="text-xl font-serif text-black">Which meeting?</h3>
+                    <p class="text-xs text-gray-400 font-light mt-1">The AI reads that meeting's notes and proposes changes to this note for any feedback about it. You approve each one.</p>
+                </div>
+                <button type="button" data-close="pick-modal" title="Close" class="w-10 h-10 -mr-2 -mt-2 flex items-center justify-center text-gray-400 hover:text-black"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="pick-list" class="space-y-2"></div>
+        </div>
     </div>
 
     <!-- Reminder Modal -->
