@@ -607,7 +607,20 @@
                 host: $('live-host'),
                 renderBlock: (el, md) => { el.classList.add('md-preview'); setMarkdownHtml(el, md); },
                 canToggle: () => false,
-                onShortcut: (kind) => { if (kind) applyFormat(kind); }
+                onShortcut: (kind) => { if (kind) applyFormat(kind); },
+                onBlockAction: (what, blk) => {
+                    if (what === 'ai') return openAsk('ask', blk);
+                    if (what === 'raw') {
+                        try { localStorage.setItem(RAW_KEY, '1'); } catch (e) { /* storage blocked */ }
+                        applyRaw();
+                        const ta = $('note-body');
+                        ta.focus();
+                        ta.setSelectionRange(blk.start, blk.end);
+                        const lineNo = ta.value.slice(0, blk.start).split('\n').length;
+                        ta.scrollTop = Math.max(0, (lineNo - 3) * 20);
+                    }
+                    return undefined;
+                }
             });
         } catch (e) {
             console.error('Live editor failed', e);
@@ -636,12 +649,6 @@
     function applyView() {
         let view = state.view;
         if (view === 'split' && !isDesktop()) view = 'edit';
-        $('btn-raw').addEventListener('click', () => {
-            try { localStorage.setItem(RAW_KEY, isRaw() ? '0' : '1'); } catch (e) { /* storage blocked */ }
-            applyRaw();
-            if (state.view === 'preview') { state.view = 'edit'; applyView(); }
-        });
-
         document.querySelectorAll('.view-tab').forEach((tab) => {
             const active = tab.dataset.view === view;
             tab.setAttribute('aria-selected', String(active));
@@ -1357,21 +1364,24 @@
     }
 
     // --- AI ---
-    function openAsk(mode) {
+    function openAsk(mode, target) {
         closeMenus();
         state.askMode = mode === 'diagram' ? 'diagram' : 'ask';
+        state.askTarget = target || null;
         const diagram = state.askMode === 'diagram';
-        $('ask-title').textContent = diagram ? 'Make a diagram' : 'Ask AI';
-        $('ask-hint').textContent = diagram
-            ? 'For example: a seating chart for our flight to Kraków, the stage placement for Act 1, or a rehearsal timeline. The AI uses this note and your other notes.'
-            : 'For example: turn this into a rehearsal schedule, or translate it to Polish. The AI reads the current note and can look at your other notes.';
+        $('ask-title').textContent = target ? 'Change with AI' : diagram ? 'Make a diagram' : 'Ask AI';
+        $('ask-hint').textContent = target
+            ? 'Say what to change in this diagram. For example: swap Lily and Amelia, or add row 15 with Grandma in 15C.'
+            : diagram
+            ? 'For example: a seating chart for our flight to Kraków, the stage placement for Act 1, or a rehearsal timeline. The AI puts it in the right place in the note.'
+            : 'Ask a question, or tell the AI what to change. For example: add a packing list under Trip, or fix the dates in the schedule. You approve every change first.';
         $('ask-submit').innerHTML = diagram ? '<i data-lucide="layout-grid" class="w-4 h-4"></i> Draw it' : '<i data-lucide="sparkles" class="w-4 h-4"></i> Ask';
         showModal('ask-modal');
         icons();
         setTimeout(() => $('ask-instruction').focus(), 30);
     }
 
-    function runAi(mode, instruction) {
+    function runAi(mode, instruction, target) {
         const n = state.current;
         if (!n) return;
         closeMenus();
@@ -1386,7 +1396,12 @@
 
         api(AI_API, {
             method: 'POST',
-            body: { mode, markdown: $('note-body').value, title: $('note-title').value, id: n.id || undefined, instruction: mode === 'ask' || mode === 'diagram' ? instruction : undefined },
+            body: {
+                mode, markdown: $('note-body').value, title: $('note-title').value, id: n.id || undefined,
+                instruction: mode === 'ask' || mode === 'diagram' ? instruction : undefined,
+                editable: canEdit(n) && !state.liveLock,
+                target: target ? target.text : undefined
+            },
             signal: controller.signal
         }).then((data) => {
             if (state.ai !== ai) return;
@@ -1396,6 +1411,8 @@
             ai.remembered = Array.isArray(data.remembered) ? data.remembered : [];
             ai.forgot = Array.isArray(data.forgot) ? data.forgot : [];
             ai.read = Number(data.read) || 0;
+            ai.edits = Array.isArray(data.edits) && data.edits.length ? data.edits.map((e) => ({ ...e, on: true })) : null;
+            ai.target = data.target || (target && target.text) || '';
         }).catch((e) => {
             if (state.ai !== ai) return;
             ai.status = 'error';
@@ -1469,6 +1486,33 @@
             icons();
             return;
         }
+        if (ai.status === 'done' && ai.edits) {
+            $('ai-title').textContent = 'Proposed changes';
+            const current = $('note-body').value;
+            body.innerHTML = `<p class="text-sm text-gray-700 mb-4">${escapeHtml(ai.markdown)}</p><div class="space-y-3" id="ai-edits"></div>` +
+                `<p class="mt-4 text-xs text-gray-400 font-light">Untick anything you don't want. Nothing changes until you tap Apply.</p>`;
+            const list = $('ai-edits');
+            ai.edits.forEach((e, i) => {
+                const plan = planEdit(current, e, ai.target);
+                if (!plan) e.on = false;
+                const where = { insert_after: 'Add', insert_before: 'Add', replace: 'Change', delete: 'Remove', append: 'Add at the end', prepend: 'Add at the top' }[e.action] || 'Change';
+                const anchor = (e.action === 'insert_after' || e.action === 'insert_before') && e.find
+                    ? ` ${e.action === 'insert_after' ? 'after' : 'before'} “${escapeHtml(clipText(e.find === '@target' ? 'the selected part' : e.find.split('\n')[0], 60))}”` : '';
+                const card = document.createElement('label');
+                card.className = 'block border border-gray-100 rounded-2xl p-3 cursor-pointer' + (plan ? '' : ' opacity-50');
+                card.innerHTML = `<div class="flex items-center gap-2 text-xs font-medium text-gray-500 mb-2">
+                        <input type="checkbox" data-edit="${i}" ${e.on ? 'checked' : ''} ${plan ? '' : 'disabled'} class="w-4 h-4 accent-black">
+                        <span>${where}${anchor}</span>${plan ? '' : '<span class="text-amber-600">· this spot is gone</span>'}</div>` +
+                    ((e.action === 'replace' || e.action === 'delete') && plan ? `<div class="ai-old">${escapeHtml(clipText(current.slice(plan.start, plan.end), 600))}</div>` : '') +
+                    (e.text ? '<div class="ai-new md-preview"></div>' : '');
+                list.appendChild(card);
+                if (e.text) setMarkdownHtml(card.querySelector('.ai-new'), e.text);
+            });
+            const n = ai.edits.filter((e) => e.on).length;
+            actions.innerHTML = '<div class="hidden sm:block"></div>' + aiButton('ai-apply-edits', n ? `Apply ${n === 1 ? 'change' : n + ' changes'}` : 'Nothing to apply', 'wand-sparkles', true, !n || !canEdit(state.current) || state.current !== ai.noteRef) + aiButton('ai-discard', 'Discard', 'x', false);
+            icons();
+            return;
+        }
         if (ai.status === 'loading') {
             body.innerHTML = `
                 <div class="py-10 flex flex-col items-center justify-center gap-3 text-center">
@@ -1499,6 +1543,189 @@
                 aiButton('ai-discard', 'Discard', 'x', false);
         }
         icons();
+    }
+
+    // --- AI EDITING: plan each change against the current text, then type it in with a visible AI cursor ---
+    function clipText(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+    function findRanges(hay, needle) {
+        const out = [];
+        if (!needle) return out;
+        for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + 1)) out.push([i, i + needle.length]);
+        if (out.length) return out;
+        const words = needle.trim().split(/\s+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        if (!words.length) return out;
+        const re = new RegExp(words.join('\\s+'), 'g');
+        let m;
+        while ((m = re.exec(hay))) { out.push([m.index, m.index + m[0].length]); if (!m[0].length) re.lastIndex++; }
+        return out;
+    }
+
+    const isListLine = (l) => /^\s*([-*+]|\d+[.)])\s/.test(l || '');
+    const isBlocky = (t) => /^(#|\||```|~~~|>)/.test(t.trimStart()) || /\n\s*\n/.test(t) || /\n\|/.test(t);
+
+    // The block (table / fenced code) that contains `pos`, so new text never lands inside one.
+    function blockAround(text, pos) {
+        if (!window.NotesLiveEditor) return null;
+        const it = window.NotesLiveEditor.parse(text).find((x) => x.kind === 'block' && pos >= x.start && pos <= x.start + x.lines.join('\n').length);
+        return it ? [it.start, it.start + it.lines.join('\n').length] : null;
+    }
+
+    function planEdit(text, e, target) {
+        const find = e.find === '@target' ? target : e.find;
+        const add = String(e.text || '').replace(/^\n+|\s+$/g, '');
+        const r = find ? findRanges(text, find)[0] : null;
+        switch (e.action) {
+            case 'replace': return r ? { start: r[0], end: r[1], text: String(e.text || '') } : null;
+            case 'delete': {
+                if (!r) return null;
+                let [s, en] = r;
+                const lineStart = text.lastIndexOf('\n', s - 1) + 1;
+                const lineEnd = text.indexOf('\n', en) === -1 ? text.length : text.indexOf('\n', en);
+                if (s === lineStart && en === lineEnd) { en = Math.min(text.length, en + 1); if (text[en] === '\n' && (s === 0 || text[s - 1] === '\n')) en++; }
+                return { start: s, end: en, text: '' };
+            }
+            case 'insert_after': {
+                if (!r) return null;
+                let pos = text.indexOf('\n', r[1] - (text[r[1] - 1] === '\n' ? 1 : 0));
+                if (pos === -1) pos = text.length;
+                const blk = blockAround(text, pos);
+                if (blk) pos = blk[1];
+                const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+                const anchorLine = text.slice(lineStart, pos);
+                const tight = isListLine(anchorLine) && isListLine(add.split('\n')[0]) && !isBlocky(add);
+                const sep = tight ? '\n' : '\n\n';
+                const rest = text.slice(pos);
+                const tail = !tight && rest.startsWith('\n') && rest[1] !== undefined && rest[1] !== '\n' ? '\n' : '';
+                return { start: pos, end: pos, text: sep + add + tail };
+            }
+            case 'insert_before': {
+                if (!r) return null;
+                let pos = text.lastIndexOf('\n', r[0] - 1) + 1;
+                const blk = blockAround(text, pos);
+                if (blk) pos = blk[0];
+                const lineEnd = text.indexOf('\n', pos) === -1 ? text.length : text.indexOf('\n', pos);
+                const tight = isListLine(text.slice(pos, lineEnd)) && isListLine(add.split('\n')[0]) && !isBlocky(add);
+                const lead = !tight && pos > 1 && text[pos - 2] !== '\n' ? '\n' : '';
+                return { start: pos, end: pos, text: lead + add + (tight ? '\n' : '\n\n') };
+            }
+            case 'append': {
+                const end = text.replace(/\s+$/, '').length;
+                return { start: end, end: text.length, text: (end ? '\n\n' : '') + add + '\n' };
+            }
+            case 'prepend': return { start: 0, end: 0, text: add + '\n\n' };
+            default: return null;
+        }
+    }
+
+    // Splits new text into pieces typed letter by letter, and whole blocks (tables, diagrams) dropped in at once.
+    function typingPieces(text) {
+        const out = [];
+        const re = /(^|\n)((```|~~~)[^\n]*\n[\s\S]*?\n\3[^\n]*|(?:\|[^\n]*(?:\n|$)){2,})/g;
+        let last = 0, m;
+        while ((m = re.exec(text))) {
+            const at = m.index + m[1].length;
+            if (at > last) out.push({ type: 'type', text: text.slice(last, at) });
+            out.push({ type: 'block', text: m[2] });
+            last = at + m[2].length;
+        }
+        if (last < text.length) out.push({ type: 'type', text: text.slice(last) });
+        return out;
+    }
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let aiTyping = null;
+
+    function aiCursorAt(pos) {
+        if (!live || isRaw()) return;
+        let cur = $('ai-cursor');
+        if (!cur) {
+            cur = document.createElement('div');
+            cur.id = 'ai-cursor';
+            cur.innerHTML = '<i></i><span>AI</span>';
+            $('live-host').appendChild(cur);
+        }
+        const r = live.rectAt(pos);
+        if (!r) return;
+        const host = $('live-host').getBoundingClientRect();
+        cur.style.transform = `translate(${Math.round(r.left - host.left)}px, ${Math.round(r.top - host.top)}px)`;
+        cur.style.height = Math.round(r.height || 22) + 'px';
+        cur.classList.add('on');
+        const vh = window.innerHeight;
+        if (r.top < 90 || r.top > vh - 140) window.scrollBy({ top: r.top - vh / 2, behavior: 'smooth' });
+    }
+
+    async function applyAiEdits() {
+        const ai = state.ai;
+        if (!ai || !ai.edits || state.current !== ai.noteRef || !canEdit(state.current) || aiTyping) return;
+        const chosen = ai.edits.filter((e) => e.on);
+        const target = ai.target;
+        closeAi();
+        if (!chosen.length) return;
+        if (state.view === 'preview') { state.view = 'edit'; applyView(); }
+        const ta = $('note-body');
+        const useLive = live && !isRaw();
+        const run = { stop: false };
+        aiTyping = run;
+        $('ai-typing').classList.remove('hidden');
+        $('ai-typing').classList.add('flex');
+        if (useLive) { live.remember(); live.setLocked(true); }
+        const getText = () => (useLive ? live.text() : ta.value);
+        const splice = (s, e, t) => {
+            if (useLive) live.splice(s, e, t);
+            else { ta.setRangeText(t, s, e, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+        };
+        let done = 0, skipped = 0, endAt = null;
+        try {
+            for (const e of chosen) {
+                const plan = planEdit(getText(), e, target);
+                if (!plan) { skipped++; continue; }
+                aiCursorAt(plan.start);
+                if (!run.stop) await sleep(350);
+                if (plan.end > plan.start) {
+                    if (useLive) live.highlight(plan.start, plan.end);
+                    if (!run.stop) await sleep(550);
+                    if (useLive) live.highlight(null);
+                    splice(plan.start, plan.end, '');
+                }
+                let pos = plan.start;
+                const pieces = typingPieces(plan.text);
+                const typed = pieces.filter((p) => p.type === 'type').reduce((a, p) => a + p.text.length, 0);
+                const ms = Math.min(3000, Math.max(250, typed * 22));
+                const perTick = Math.max(1, Math.ceil(typed / (ms / 24)));
+                for (const p of pieces) {
+                    if (p.type === 'block' || run.stop) {
+                        splice(pos, pos, p.text);
+                        pos += p.text.length;
+                        aiCursorAt(pos);
+                        if (!run.stop && p.type === 'block') await sleep(300);
+                        continue;
+                    }
+                    for (let i = 0; i < p.text.length; i += perTick) {
+                        const bit = run.stop ? p.text.slice(i) : p.text.slice(i, i + perTick);
+                        splice(pos, pos, bit);
+                        pos += bit.length;
+                        aiCursorAt(pos);
+                        if (run.stop) break;
+                        await sleep(24);
+                    }
+                }
+                done++;
+                endAt = pos;
+            }
+        } finally {
+            if (useLive) { live.highlight(null); live.setLocked(false); }
+            if (useLive && endAt != null && isDesktop()) live.focusAt(endAt);   // so Ctrl+Z can undo it right away
+            const cur = $('ai-cursor');
+            if (cur) cur.classList.remove('on');
+            $('ai-typing').classList.add('hidden');
+            $('ai-typing').classList.remove('flex');
+            aiTyping = null;
+            markDirty();
+            renderPreview();
+            scheduleSave(0);
+        }
+        toast(skipped ? `AI made ${done} change${done === 1 ? '' : 's'} · ${skipped} couldn't find their spot` : `AI made ${done} change${done === 1 ? '' : 's'} · Ctrl+Z undoes it`);
     }
 
     function closeAi() {
@@ -1605,6 +1832,21 @@
             }
         });
 
+        $('ai-body').addEventListener('change', (e) => {
+            const box = e.target.closest('[data-edit]');
+            if (!box || !state.ai || !state.ai.edits) return;
+            state.ai.edits[Number(box.dataset.edit)].on = box.checked;
+            const n = state.ai.edits.filter((x) => x.on).length;
+            const btn = document.querySelector('[data-action="ai-apply-edits"]');
+            if (btn) { btn.disabled = !n; btn.lastChild.textContent = n ? `Apply ${n === 1 ? 'change' : n + ' changes'}` : 'Nothing to apply'; }
+        });
+
+        $('btn-raw').addEventListener('click', () => {
+            try { localStorage.setItem(RAW_KEY, isRaw() ? '0' : '1'); } catch (e) { /* storage blocked */ }
+            applyRaw();
+            if (state.view === 'preview') { state.view = 'edit'; applyView(); }
+        });
+
         document.querySelectorAll('.view-tab').forEach((tab) => {
             tab.addEventListener('click', () => {
                 state.view = tab.dataset.view;
@@ -1657,7 +1899,8 @@
                 return;
             }
             hideModal('ask-modal');
-            runAi(state.askMode === 'diagram' ? 'diagram' : 'ask', text);
+            runAi(state.askMode === 'diagram' ? 'diagram' : 'ask', text, state.askTarget);
+            state.askTarget = null;
         });
         $('ask-instruction').addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('ask-submit').click();
@@ -1682,6 +1925,8 @@
                 }
                 if (action === 'copy-link' || action === 'copy-markdown' || action === 'download') return shareAction(action);
                 if (action === 'ai-discard') return closeAi();
+                if (action === 'ai-apply-edits') return applyAiEdits();
+                if (action === 'ai-stop') { if (aiTyping) aiTyping.stop = true; return undefined; }
                 if (action === 'ai-forget' && state.ai && state.ai.memory) {
                     const facts = state.ai.memory[actionEl.dataset.scope] || [];
                     const fact = facts[Number(actionEl.dataset.index)];
