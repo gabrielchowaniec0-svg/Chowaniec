@@ -229,6 +229,12 @@
                                     <button type="button" role="menuitem" data-ai="ask" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
                                         <i data-lucide="message-square" class="w-4 h-4 text-gray-400"></i> Ask AI&hellip;
                                     </button>
+                                    <button type="button" role="menuitem" data-ai="diagram" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
+                                        <i data-lucide="layout-grid" class="w-4 h-4 text-gray-400"></i> Make a diagram&hellip;
+                                    </button>
+                                    <button type="button" role="menuitem" data-ai="memory" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
+                                        <i data-lucide="brain" class="w-4 h-4 text-gray-400"></i> What the AI remembers
+                                    </button>
                                 </div>
                             </div>
 
@@ -311,7 +317,7 @@
             <div class="flex justify-between items-start gap-4">
                 <div>
                     <span class="text-[10px] font-mono uppercase tracking-widest text-gray-400 block">AI Assistant</span>
-                    <h3 class="text-xl font-serif text-black">Ask AI</h3>
+                    <h3 id="ask-title" class="text-xl font-serif text-black">Ask AI</h3>
                 </div>
                 <button type="button" data-close="ask-modal" title="Close" class="w-10 h-10 -mr-2 -mt-2 flex items-center justify-center text-gray-400 hover:text-black">
                     <i data-lucide="x" class="w-5 h-5"></i>
@@ -320,7 +326,7 @@
             <div class="text-xs font-mono">
                 <label for="ask-instruction" class="block text-gray-400 uppercase tracking-widest mb-1.5">What should the AI do?</label>
                 <textarea id="ask-instruction" rows="4" maxlength="2000" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-black font-sans font-light text-sm resize-none"></textarea>
-                <p class="mt-1.5 text-gray-400 font-sans font-light normal-case">For example: turn this into a rehearsal schedule, or translate it to Polish. The AI reads the current note.</p>
+                <p id="ask-hint" class="mt-1.5 text-gray-400 font-sans font-light normal-case">For example: turn this into a rehearsal schedule, or translate it to Polish. The AI reads the current note and can look at your other notes.</p>
             </div>
             <div class="flex gap-3">
                 <button type="button" data-close="ask-modal" class="flex-1 min-h-[44px] py-3 text-xs font-medium text-gray-500 hover:bg-gray-50 rounded-xl transition-colors">Cancel</button>
@@ -396,6 +402,7 @@
     </div>
 
     <script src="https://unpkg.com/@daily-co/daily-js@0.93.0/dist/daily.js"></script>
+    <script src="diagrams.js"></script>
     <script src="notes.js"></script>
     <script src="live.js"></script>
 </body>

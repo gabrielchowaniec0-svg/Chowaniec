@@ -1,0 +1,251 @@
+// Diagrams inside notes. Turns fenced code blocks into pictures wherever a note is shown:
+//   ```diagram  JSON {"type":"seats", ...}   seat / assignment charts (planes, buses, theater rows, tables)
+//   ```diagram  JSON {"type":"layout", ...}  placement layouts (stage blocking, rooms, floor plans)
+//   ```mermaid  any Mermaid diagram (flowcharts, timelines, gantt, pie, family/org charts), loaded only when needed
+// If a block can't be drawn, the original code stays visible with a short note, so nothing is ever lost.
+(function () {
+  'use strict';
+  const COLORS = {
+    red: '#ef4444', orange: '#f97316', amber: '#f59e0b', yellow: '#eab308', green: '#22c55e', teal: '#14b8a6',
+    blue: '#3b82f6', indigo: '#6366f1', purple: '#a855f7', pink: '#ec4899', gray: '#9ca3af', grey: '#9ca3af', black: '#111827'
+  };
+  const AUTO = ['#3b82f6', '#f97316', '#22c55e', '#a855f7', '#ec4899', '#14b8a6', '#ef4444', '#6366f1', '#f59e0b', '#0ea5e9'];
+  const MERMAID_URL = 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js';
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const color = (c, fallback) => COLORS[String(c || '').toLowerCase()] || (/^#[0-9a-f]{3,8}$/i.test(c || '') ? c : fallback);
+  const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  const clip = (s, n) => { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+  function rowsOf(spec) {
+    const r = spec.rows;
+    if (Array.isArray(r)) return r.slice(0, 80).map(String);
+    if (r && typeof r === 'object') {
+      const a = Math.round(num(r.from, 1)), b = Math.round(num(r.to, a));
+      const out = [];
+      for (let i = a; i <= b && out.length < 80; i++) out.push(String(i));
+      return out;
+    }
+    const n = Math.min(80, Math.max(1, Math.round(num(r, 5))));
+    return Array.from({ length: n }, (_, i) => String(i + 1));
+  }
+
+  // ---------- Seat / assignment chart ----------
+  function seats(spec) {
+    const cols = (Array.isArray(spec.columns) && spec.columns.length ? spec.columns : ['A', 'B', 'C', '', 'D', 'E', 'F']).slice(0, 16).map((c) => (c == null ? '' : String(c)));
+    const rows = rowsOf(spec);
+    const assigned = spec.seats && typeof spec.seats === 'object' ? spec.seats : {};
+    const blocked = new Set((Array.isArray(spec.blocked) ? spec.blocked : []).map((x) => String(x).toUpperCase()));
+    const userColors = spec.colors && typeof spec.colors === 'object' ? spec.colors : {};
+    const people = [...new Set(Object.values(assigned).map(String))];
+    const taken = new Set(Object.values(userColors).map((c) => color(c, '')));
+    const palette = AUTO.filter((c) => !taken.has(c)).concat(AUTO.filter((c) => taken.has(c)));
+    const auto = people.filter((p) => !userColors[p]);
+    const colorFor = (who) => color(userColors[who], palette[auto.indexOf(who) % palette.length]);
+    const sections = Array.isArray(spec.sections) ? spec.sections : [];
+    const sectionAt = (row) => sections.find((s) => String(s.from) === row);
+    const lookup = {};
+    Object.keys(assigned).forEach((k) => { lookup[k.toUpperCase().replace(/\s+/g, '')] = assigned[k]; });
+
+    const CW = 64, CH = 46, AISLE = 26, LABEL = 34, PAD = 14, SECTION = 22;
+    const xs = []; let x = PAD + LABEL;
+    cols.forEach((c) => { xs.push(x); x += c ? CW + 4 : AISLE; });
+    const width = x + PAD;
+    let y = PAD + 20 + (spec.title ? 26 : 0);
+    let svg = '';
+    if (spec.title) svg += `<text x="${width / 2}" y="${PAD + 16}" text-anchor="middle" class="dg-title">${esc(clip(spec.title, 60))}</text>`;
+    cols.forEach((c, i) => { if (c) svg += `<text x="${xs[i] + CW / 2}" y="${y - 6}" text-anchor="middle" class="dg-head">${esc(clip(c, 4))}</text>`; });
+    rows.forEach((row) => {
+      const sec = sectionAt(row);
+      if (sec && sec.label) {
+        y += 4;
+        svg += `<text x="${PAD}" y="${y + 13}" class="dg-section">${esc(clip(sec.label, 40))}</text><line x1="${PAD}" x2="${width - PAD}" y1="${y + 18}" y2="${y + 18}" class="dg-rule"/>`;
+        y += SECTION;
+      }
+      svg += `<text x="${PAD + LABEL - 8}" y="${y + CH / 2 + 5}" text-anchor="end" class="dg-head">${esc(clip(row, 4))}</text>`;
+      cols.forEach((c, i) => {
+        if (!c) return;
+        const key = (row + c).toUpperCase().replace(/\s+/g, '');
+        const who = lookup[key] != null ? String(lookup[key]) : (lookup[(c + row).toUpperCase()] != null ? String(lookup[(c + row).toUpperCase()]) : '');
+        const isBlocked = blocked.has(key) || blocked.has(String(row).toUpperCase());
+        const fill = who ? colorFor(who) : 'none';
+        svg += `<g><title>${esc(row + c)}${who ? ': ' + esc(who) : isBlocked ? ': not available' : ': free'}</title>` +
+          `<rect x="${xs[i]}" y="${y}" width="${CW}" height="${CH}" rx="9" class="${who ? 'dg-seat taken' : isBlocked ? 'dg-seat blocked' : 'dg-seat'}" ${who ? `style="fill:${fill};stroke:${fill}"` : ''}/>`;
+        if (who) svg += `<text x="${xs[i] + CW / 2}" y="${y + CH / 2 + 4}" text-anchor="middle" class="dg-name">${esc(clip(who, 9))}</text>`;
+        else svg += `<text x="${xs[i] + CW / 2}" y="${y + CH / 2 + 4}" text-anchor="middle" class="dg-free">${isBlocked ? '×' : esc(row + c)}</text>`;
+        svg += '</g>';
+      });
+      y += CH + 6;
+    });
+    const height = y + PAD;
+    let legend = '';
+    if (people.length) legend = `<div class="dg-legend">${people.slice(0, 30).map((p) => `<span><i style="background:${colorFor(p)}"></i>${esc(p)}</span>`).join('')}</div>`;
+    if (spec.note) legend += `<p class="dg-note">${esc(clip(spec.note, 300))}</p>`;
+    return frame(svgTag(width, height, spec.title || 'Seat chart', svg), legend);
+  }
+
+  // ---------- Placement layout ----------
+  function layout(spec) {
+    const W = Math.min(60, Math.max(2, num(spec.width, 10))), H = Math.min(60, Math.max(2, num(spec.height, 6)));
+    const U = Math.max(28, Math.min(56, Math.floor(640 / W)));
+    const PAD = 18, TOP = (spec.title ? 30 : 0) + (spec.top ? 22 : 0) + PAD, BOTTOM = (spec.bottom ? 26 : 0) + PAD;
+    const width = W * U + PAD * 2, height = H * U + TOP + BOTTOM;
+    const ox = PAD, oy = TOP;
+    let svg = '';
+    if (spec.title) svg += `<text x="${width / 2}" y="${PAD + 12}" text-anchor="middle" class="dg-title">${esc(clip(spec.title, 60))}</text>`;
+    if (spec.top) svg += `<text x="${width / 2}" y="${oy - 8}" text-anchor="middle" class="dg-edge">${esc(clip(spec.top, 40))}</text>`;
+    if (spec.bottom) svg += `<text x="${width / 2}" y="${oy + H * U + 20}" text-anchor="middle" class="dg-edge">${esc(clip(spec.bottom, 40))}</text>`;
+    svg += `<rect x="${ox}" y="${oy}" width="${W * U}" height="${H * U}" rx="10" class="dg-floor"/>`;
+    for (let i = 1; i < W; i++) svg += `<line x1="${ox + i * U}" x2="${ox + i * U}" y1="${oy}" y2="${oy + H * U}" class="dg-grid"/>`;
+    for (let j = 1; j < H; j++) svg += `<line y1="${oy + j * U}" y2="${oy + j * U}" x1="${ox}" x2="${ox + W * U}" class="dg-grid"/>`;
+    svg += '<defs><marker id="dg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" class="dg-arrowhead"/></marker></defs>';
+    const items = (Array.isArray(spec.items) ? spec.items : []).slice(0, 120);
+    const people = [];
+    items.forEach((it, k) => {
+      if (!it) return;
+      const shape = it.shape === 'rect' || it.shape === 'label' ? it.shape : 'circle';
+      const w = Math.max(0.3, num(it.w, 1)), h = Math.max(0.3, num(it.h, 1));
+      const cx = ox + num(it.x, 0) * U, cy = oy + num(it.y, 0) * U;
+      const fill = color(it.color, shape === 'rect' ? '#d1d5db' : AUTO[k % AUTO.length]);
+      const label = esc(clip(it.label, 24));
+      if (shape === 'circle') {
+        const r = U * 0.42 * Math.min(w, h);
+        svg += `<g><title>${label}</title><circle cx="${cx}" cy="${cy}" r="${r}" style="fill:${fill}" class="dg-dot"/>` +
+          `<text x="${cx}" y="${cy + r + 14}" text-anchor="middle" class="dg-label">${label}</text>` +
+          `<text x="${cx}" y="${cy + 5}" text-anchor="middle" class="dg-initial">${esc(String(it.label || '?').trim().charAt(0).toUpperCase())}</text></g>`;
+      } else if (shape === 'rect') {
+        // x,y are the centre of the box
+        svg += `<g><title>${label}</title><rect x="${cx - (w * U) / 2}" y="${cy - (h * U) / 2}" width="${w * U}" height="${h * U}" rx="6" style="fill:${fill}" class="dg-box"/>` +
+          `<text x="${cx}" y="${cy + 5}" text-anchor="middle" class="dg-boxlabel">${label}</text></g>`;
+      } else {
+        svg += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" class="dg-free-label">${label}</text>`;
+      }
+      if (shape === 'circle' && it.label) people.push({ label: it.label, fill });
+    });
+    (Array.isArray(spec.arrows) ? spec.arrows : []).slice(0, 60).forEach((a) => {
+      if (!a || !Array.isArray(a.from) || !Array.isArray(a.to)) return;
+      const x1 = ox + num(a.from[0], 0) * U, y1 = oy + num(a.from[1], 0) * U, x2 = ox + num(a.to[0], 0) * U, y2 = oy + num(a.to[1], 0) * U;
+      svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="dg-arrow" marker-end="url(#dg-arrow)"/>`;
+      if (a.label) svg += `<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" class="dg-arrowlabel">${esc(clip(a.label, 24))}</text>`;
+    });
+    let legend = '';
+    if (spec.note) legend += `<p class="dg-note">${esc(clip(spec.note, 300))}</p>`;
+    return frame(svgTag(width, height, spec.title || 'Layout', svg), legend);
+  }
+
+  // Shrinks to fit the screen, but never below a readable size (then it scrolls sideways instead).
+  const svgTag = (w, h, label, body) => `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;min-width:${Math.min(w, 400)}px" role="img" aria-label="${esc(label)}">${body}</svg>`;
+  const frame = (svg, extra) => `<div class="dg-scroll">${svg}</div>${extra || ''}`;
+
+  function failed(pre, why) {
+    if (pre.dataset.dgFailed) return;
+    pre.dataset.dgFailed = '1';
+    const n = document.createElement('p');
+    n.className = 'dg-error';
+    n.textContent = why;
+    pre.parentNode.insertBefore(n, pre);
+  }
+
+  function drawJson(code) {
+    const pre = code.closest('pre') || code;
+    let spec;
+    try { spec = JSON.parse(code.textContent); } catch (e) { return failed(pre, 'This diagram could not be drawn (its data has a mistake). Ask the AI to fix it.'); }
+    const kind = String(spec && spec.type || '').toLowerCase();
+    let html;
+    try {
+      if (kind === 'seats' || kind === 'seat' || kind === 'assignment') html = seats(spec);
+      else if (kind === 'layout' || kind === 'placement' || kind === 'floorplan') html = layout(spec);
+      else return failed(pre, 'Unknown diagram type "' + (spec && spec.type) + '".');
+    } catch (e) { return failed(pre, 'This diagram could not be drawn.'); }
+    const box = document.createElement('figure');
+    box.className = 'dg-box-wrap';
+    box.innerHTML = html;                 // built only from escaped text and numbers above
+    pre.replaceWith(box);
+  }
+
+  let mermaidLoad = null;
+  function loadMermaid() {
+    if (window.mermaid) return Promise.resolve(window.mermaid);
+    if (!mermaidLoad) {
+      mermaidLoad = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = MERMAID_URL;
+        s.onload = () => {
+          try { window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'neutral', fontFamily: 'inherit' }); } catch (e) { /* ignore */ }
+          resolve(window.mermaid);
+        };
+        s.onerror = () => { mermaidLoad = null; reject(new Error('offline')); };
+        document.head.appendChild(s);
+      });
+    }
+    return mermaidLoad;
+  }
+  let mid = 0;
+  const mermaidCache = new Map();
+  async function drawMermaid(code) {
+    const pre = code.closest('pre') || code;
+    const src = code.textContent;
+    const box = document.createElement('figure');
+    box.className = 'dg-box-wrap';
+    if (mermaidCache.has(src)) { box.innerHTML = `<div class="dg-scroll">${mermaidCache.get(src)}</div>`; pre.replaceWith(box); return; }
+    pre.classList.add('dg-pending');
+    try {
+      const mermaid = await loadMermaid();
+      const id = 'dg-m' + (++mid);
+      pre.dataset.dgId = id;
+      const { svg } = await mermaid.render(id, src);
+      mermaidCache.set(src, svg);
+      if (!pre.isConnected) return;
+      box.innerHTML = `<div class="dg-scroll">${svg}</div>`;
+      pre.replaceWith(box);
+    } catch (e) {
+      ['d', ''].forEach((p) => { const left = document.getElementById(p + (pre.dataset.dgId || '-none-')); if (left && !left.closest('.dg-box-wrap')) left.remove(); });
+      pre.classList.remove('dg-pending');
+      if (pre.isConnected) failed(pre, e && e.message === 'offline' ? 'Connect to the internet to see this diagram.' : 'This diagram could not be drawn (its code has a mistake). Ask the AI to fix it.');
+    }
+  }
+
+  function enhance(root) {
+    if (!root) return;
+    root.querySelectorAll('pre > code').forEach((code) => {
+      const cls = code.className || '';
+      if (/\blanguage-(diagram|chart|layout|seats)\b/.test(cls)) drawJson(code);
+      else if (/\blanguage-mermaid\b/.test(cls)) drawMermaid(code);
+    });
+  }
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .dg-box-wrap { margin: 1.1rem 0; padding: 12px; border: 1px solid #e5e7eb; border-radius: 18px; background: #fff; }
+  .dg-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .dg-scroll svg { display: block; margin: 0 auto; max-width: none; height: auto; font-family: Outfit, system-ui, sans-serif; }
+  .dg-title { font-size: 17px; font-weight: 700; fill: #111827; }
+  .dg-head { font-size: 12px; font-weight: 600; fill: #6b7280; }
+  .dg-section { font-size: 12px; font-weight: 700; fill: #374151; text-transform: uppercase; letter-spacing: .05em; }
+  .dg-rule { stroke: #e5e7eb; }
+  .dg-seat { fill: #f9fafb; stroke: #d1d5db; stroke-width: 1.5; }
+  .dg-seat.taken { fill-opacity: .9; }
+  .dg-seat.blocked { fill: #f3f4f6; stroke: #e5e7eb; stroke-dasharray: 4 3; }
+  .dg-name { font-size: 12px; font-weight: 700; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.25); stroke-width: 2px; }
+  .dg-free { font-size: 11px; fill: #9ca3af; }
+  .dg-floor { fill: #fafaf9; stroke: #d6d3d1; stroke-width: 1.5; }
+  .dg-grid { stroke: #eeece9; }
+  .dg-edge { font-size: 12px; font-weight: 700; fill: #78716c; text-transform: uppercase; letter-spacing: .08em; }
+  .dg-dot { stroke: #fff; stroke-width: 2.5; }
+  .dg-initial { font-size: 14px; font-weight: 800; fill: #fff; }
+  .dg-label { font-size: 12px; font-weight: 600; fill: #1f2937; paint-order: stroke; stroke: #fafaf9; stroke-width: 3px; }
+  .dg-box { stroke: rgba(0,0,0,.18); }
+  .dg-boxlabel { font-size: 12px; font-weight: 600; fill: #111827; }
+  .dg-free-label { font-size: 13px; font-weight: 600; fill: #57534e; font-style: italic; }
+  .dg-arrow { stroke: #57534e; stroke-width: 2; stroke-dasharray: 6 4; }
+  .dg-arrowhead { fill: #57534e; }
+  .dg-arrowlabel { font-size: 11px; fill: #57534e; paint-order: stroke; stroke: #fafaf9; stroke-width: 3px; }
+  .dg-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; font-size: 13px; color: #374151; }
+  .dg-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dg-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+  .dg-note { margin: 8px 0 0 !important; font-size: 13px; color: #6b7280; }
+  .dg-error { margin: 1rem 0 .3rem !important; font-size: 12px; color: #b45309; }
+  .dg-pending { opacity: .5; }`;
+  document.head.appendChild(css);
+
+  window.NotesDiagrams = { enhance, seats, layout };
+})();
