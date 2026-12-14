@@ -2,10 +2,11 @@
 //   POST { action: 'joined', code }                  -> { ok }   (the person's Meet page reports they joined)
 //   GET  ?code=<code>                                -> { attendees, suggested, chats, posted }   (hosts)
 //   POST { action: 'post', code, chat: 'auto'|<chat id> } -> { room, text, links }   (hosts)
+//   POST { action: 'catchup', code }                 -> { text }   "Catch me up" for someone who joined late
 // The recap is written from the meeting's shared note, then posted in a chat as Chowaniec AI on the host's behalf.
 import { getUser, json } from '../lib/auth.mjs';
 import { logAction } from '../lib/ai-policy.mjs';
-import { recordJoin, getAttendance, chatForAttendees, postMeetingRecap, isMeetingCode, chatsForHost } from '../lib/meeting-recap.mjs';
+import { recordJoin, getAttendance, chatForAttendees, postMeetingRecap, isMeetingCode, chatsForHost, catchUp } from '../lib/meeting-recap.mjs';
 
 export default async (req) => {
   const user = getUser(req);
@@ -24,8 +25,11 @@ export default async (req) => {
     try { body = await req.json(); } catch (e) { return json(400, { error: 'Invalid request.' }); }
     if (body.action === 'joined') {
       if (!isMeetingCode(body.code)) return json(400, { error: 'Invalid meeting code.' });
-      await recordJoin(body.code, user.name);
-      return json(200, { ok: true });
+      const { late } = await recordJoin(body.code, user.name);
+      return json(200, { ok: true, late });
+    }
+    if (body.action === 'catchup') {
+      return json(200, await catchUp(user, String(body.code || '')));
     }
     if (body.action === 'post') {
       if (!user.host) return json(403, { error: 'Only a host can post a meeting recap.' });

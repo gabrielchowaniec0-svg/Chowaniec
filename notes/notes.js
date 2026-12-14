@@ -11,7 +11,8 @@
         { id: 'all', name: 'All', icon: 'notebook' },
         { id: 'mine', name: 'Mine', icon: 'pencil' },
         { id: 'shared', name: 'Shared', icon: 'users' },
-        { id: 'meeting', name: 'Meeting Notes', icon: 'video' }
+        { id: 'meeting', name: 'Meeting Notes', icon: 'video' },
+        { id: 'tasks', name: 'My tasks', icon: 'list-checks' }
     ];
 
     const AI_LABELS = {
@@ -121,7 +122,31 @@
         const fmt = new Intl.DateTimeFormat(undefined, { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d).replace(/, (\d+:)/, ' · $1');
         return at < Date.now() ? fmt : fmt;
     }
+    // [[Note title]] -> a link that opens that note.
+    function decorateNoteLinks(el) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.nodeValue.includes('[[') && !t.parentElement.closest('pre, code, a') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach((t) => {
+            const parts = t.nodeValue.split(/(\[\[[^\]\n]{1,120}\]\])/);
+            if (parts.length < 2) return;
+            const frag = document.createDocumentFragment();
+            parts.forEach((p) => {
+                const m = p.match(/^\[\[(.+)\]\]$/);
+                if (!m) { if (p) frag.appendChild(document.createTextNode(p)); return; }
+                const a = document.createElement('a');
+                a.href = '#';
+                a.className = 'note-link';
+                a.dataset.title = m[1];
+                a.textContent = m[1];
+                frag.appendChild(a);
+            });
+            t.parentNode.replaceChild(frag, t);
+        });
+    }
+
     function decorateReminders(el) {
+        decorateNoteLinks(el);
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
             acceptNode: (t) => (/⏰|@/.test(t.nodeValue) && !t.parentElement.closest('pre, code, a, .when-chip, .at-chip') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
         });
@@ -336,10 +361,111 @@
         }).join('');
     }
 
+    // --- MY TASKS: every open checklist item that's mine, across all notes ---
+    async function loadMyTasks() {
+        try {
+            const data = await api(`${API}?mytasks=1`);
+            state.myTasks = data.items || [];
+            state.myTasksError = '';
+        } catch (e) {
+            if (!state.myTasks) state.myTasksError = e.status === 0 ? 'You’re offline. My tasks needs a connection.' : e.message;
+        }
+        if (state.filter === 'tasks') renderList();
+    }
+
+    function renderMyTasks(container, countEl) {
+        if (!state.myTasks) {
+            countEl.textContent = state.myTasksError ? 'Could not load' : 'Loading…';
+            container.innerHTML = state.myTasksError ? `<p class="text-sm text-red-600 p-4">${escapeHtml(state.myTasksError)}</p>` : '<div class="sk" style="height:60px"></div><div class="sk" style="height:60px"></div>';
+            return;
+        }
+        const q = state.search.trim().toLowerCase();
+        const items = state.myTasks.filter((t) => !q || (t.text + ' ' + t.noteTitle).toLowerCase().includes(q));
+        countEl.textContent = `${items.length} ${items.length === 1 ? 'task' : 'tasks'} for you`;
+        if (!items.length) {
+            container.innerHTML = `<div class="bg-white p-8 rounded-3xl border border-gray-100 text-center space-y-3">
+                <i data-lucide="party-popper" class="w-8 h-8 text-gray-300 mx-auto"></i>
+                <h3 class="text-lg font-medium text-black">Nothing on your plate</h3>
+                <p class="text-xs text-gray-400 font-light">Tasks show up here when a checklist item mentions you, like “@${escapeHtml(state.user.name)}” or “${escapeHtml(state.user.name)}: …”.</p></div>`;
+            icons();
+            return;
+        }
+        const now = Date.now();
+        const due = (t) => {
+            if (!t.due) return '';
+            const late = t.due < now;
+            const label = new Date(t.due).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            return `<span class="text-[11px] font-medium ${late ? 'text-red-600' : 'text-orange-600'}">${late ? 'Overdue · ' : ''}${escapeHtml(label)}</span>`;
+        };
+        const clean = (text) => escapeHtml(text.replace(/⏰\s*\S+\s+\S+/, '').replace(/\*\*/g, '').trim());
+        container.innerHTML = items.map((t) => `
+            <div class="task-row bg-white px-4 py-3 rounded-2xl border border-gray-100 flex items-start gap-3">
+                <button type="button" data-tick="${escapeHtml(t.noteId)}" data-index="${t.index}" data-text="${escapeHtml(t.text)}" aria-label="Done: ${clean(t.text)}" class="shrink-0 mt-0.5 w-6 h-6 rounded-md border-2 border-gray-300 hover:border-black flex items-center justify-center"></button>
+                <div class="min-w-0 flex-1">
+                    <p class="text-sm text-gray-800">${clean(t.text)}</p>
+                    <button type="button" data-open-note="${escapeHtml(t.noteId)}" class="text-[11px] text-gray-400 hover:text-black mr-2">${escapeHtml(t.noteTitle)}</button>${due(t)}
+                </div>
+            </div>`).join('');
+        icons();
+    }
+
+    async function tickMyTask(btn) {
+        btn.disabled = true;
+        btn.classList.add('bg-black', 'border-black');
+        btn.innerHTML = '<i data-lucide="check" class="w-4 h-4 text-white"></i>';
+        icons();
+        try {
+            await api(API, { method: 'PUT', body: { id: btn.dataset.tick, action: 'toggle', index: Number(btn.dataset.index), checked: true, text: btn.dataset.text } });
+            state.myTasks = state.myTasks.filter((t) => !(t.noteId === btn.dataset.tick && t.index === Number(btn.dataset.index)));
+            setTimeout(() => { renderList(); loadMyTasks(); }, 450);
+        } catch (e) {
+            toast(e.message, 'error');
+            loadMyTasks();
+        }
+    }
+
+    // --- ASK YOUR NOTES: a question typed in Search is answered by the AI from all your notes ---
+    const looksLikeQuestion = (q) => /\?\s*$/.test(q.trim()) || (/^(what|when|where|who|why|how|which|did|do|does|is|are|was|were|can|should|find|show|list)\b/i.test(q.trim()) && q.trim().split(/\s+/).length >= 3);
+    function askNotes(question) {
+        if (state.ai && state.ai.controller) state.ai.controller.abort();
+        const controller = new AbortController();
+        const ai = { mode: 'ask', status: 'loading', markdown: '', error: '', controller, global: true, question };
+        state.ai = ai;
+        renderAi();
+        showModal('ai-modal');
+        api(AI_API, {
+            method: 'POST', signal: controller.signal, timeout: AI_TIMEOUT_MS,
+            body: { mode: 'ask', markdown: '', title: 'All notes', editable: false,
+                instruction: `Answer this question from the family's notes: ${question}\nSearch the notes (try a few different words), read the ones that matter, and answer in a few short lines. Link every note you used. If the notes don't say, say so.` }
+        }).then((data) => {
+            if (state.ai !== ai) return;
+            ai.status = 'done';
+            ai.markdown = data.markdown || '';
+            ai.read = Number(data.read) || 0;
+        }).catch((e) => {
+            if (state.ai !== ai || e.name === 'AbortError') return;
+            ai.status = 'error';
+            ai.error = e.message || 'The AI could not answer.';
+        }).finally(() => { if (state.ai === ai) renderAi(); });
+    }
+
+    // --- MEETING FEEDBACK: pick a meeting; the AI proposes edits to this note from what was said about it ---
+    function openFeedbackPicker() {
+        closeMenus();
+        const meetings = state.notes.filter((n) => n.source === 'agent' || n.meetingCode).slice(0, 12);
+        $('pick-list').innerHTML = meetings.length ? meetings.map((n) => `
+            <button type="button" data-pick="${escapeHtml(n.id)}" data-title="${escapeHtml(n.title)}" class="w-full text-left px-4 py-3 rounded-2xl border border-gray-100 hover:border-black">
+                <span class="block text-sm font-medium text-black">${escapeHtml(n.title)}</span>
+                <span class="block text-[11px] text-gray-400">${escapeHtml(new Date(n.updatedAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</span>
+            </button>`).join('') : '<p class="text-sm text-gray-500">No meeting notes yet. They appear when the Meeting Agent runs in Meet.</p>';
+        showModal('pick-modal');
+    }
+
     function renderList() {
         renderFilters();
         const container = $('notes-list');
         const countEl = $('list-count');
+        if (state.filter === 'tasks') return renderMyTasks(container, countEl);
 
         if (!state.listLoaded) {
             countEl.textContent = state.listError ? 'Could not load' : 'Loading…';
@@ -360,6 +486,8 @@
 
         const list = filteredNotes();
         countEl.textContent = `${list.length} ${list.length === 1 ? 'note' : 'notes'}`;
+        const askRow = looksLikeQuestion(state.search) ? `<button type="button" data-ask-notes class="w-full text-left bg-violet-50 border border-violet-100 hover:border-violet-300 px-4 py-3 rounded-2xl flex items-center gap-3">
+                <i data-lucide="sparkles" class="w-4 h-4 text-violet-600 shrink-0"></i><span class="text-sm text-violet-900">Ask the AI: <b>${escapeHtml(state.search.trim())}</b></span></button>` : '';
 
         if (state.notes.length === 0) {
             container.innerHTML = `
@@ -374,7 +502,7 @@
         }
 
         if (list.length === 0) {
-            container.innerHTML = `
+            container.innerHTML = askRow + `
                 <div class="bg-white p-8 rounded-3xl border border-dashed border-gray-200 text-center space-y-3">
                     <i data-lucide="search-x" class="w-7 h-7 text-gray-300 mx-auto"></i>
                     <h3 class="text-base font-medium text-black">Nothing matches</h3>
@@ -386,7 +514,7 @@
         }
 
         const activeId = state.current && state.current.id;
-        container.innerHTML = list.map((n) => {
+        container.innerHTML = askRow + list.map((n) => {
             const active = n.id === activeId;
             const mine = n.owner === state.user.name;
             return `
@@ -675,6 +803,7 @@
                 onBlockAction: (what, blk) => {
                     if (what === 'ai') return openAsk('ask', blk);
                     if (what === 'remind') return openRemind(blk);
+                    if (what === 'aifill') return runAi('ask', `Fill in the empty cells${blk.column ? ` in the “${blk.column}” column` : ''} of the table I am pointing at, using this note and the family's other notes (search them). Replace the whole table with propose_edits (action "replace", find "@target"). Keep every filled cell as it is; leave a cell empty if the notes don't say.`, { text: blk.text });
                     if (what === 'raw') {
                         try { localStorage.setItem(RAW_KEY, '1'); } catch (e) { /* storage blocked */ }
                         applyRaw();
@@ -867,6 +996,7 @@
         renderMeta();
         renderShareControl();
         renderStatus();
+        renderRevisionBits();
         applyView();
         icons();
     }
@@ -949,6 +1079,11 @@
             openNoteObject(waiting ? Object.assign({}, data.note, { title: waiting.title, markdown: waiting.markdown }) : data.note, waiting ? (waiting.baseEtag || data.etag) : data.etag);
             if (!waiting) Offline.saveNote(data.note, data.etag);
             setUrlId(data.note.id);
+            state.comments = [];
+            loadBacklinks();
+            loadComments().then(() => {
+                if (new URLSearchParams(window.location.search).get('comments') && state.current && state.current.id === data.note.id) openComments();
+            });
             if (!state.notes.some((n) => n.id === data.note.id)) {
                 upsertSummary(data.note);
                 renderList();
@@ -1042,6 +1177,7 @@
                 data = await api(API, { method: 'POST', body: { title: snapshot.title, markdown: snapshot.markdown, shared: snapshot.shared, sharedWith: snapshot.sharedWith, lockEdit: snapshot.lockEdit, lockCheck: snapshot.lockCheck } });
             } else {
                 const body = { id: note.id, title: snapshot.title, markdown: snapshot.markdown };
+                if (state.nextVia) { body.via = state.nextVia; state.nextVia = null; }
                 if (canShare(note)) Object.assign(body, { shared: snapshot.shared, sharedWith: snapshot.sharedWith, lockEdit: snapshot.lockEdit, lockCheck: snapshot.lockCheck });
                 if (!options.overwrite && note.etag) body.etag = note.etag;
                 data = await api(API, { method: 'PUT', body });
@@ -1060,6 +1196,7 @@
             note.sharedWith = peopleList(data.note).slice();
             note.lockEdit = !!data.note.lockEdit;
             note.lockCheck = !!data.note.lockCheck;
+            note.approved = data.note.approved || null;
             note.createdAt = data.note.createdAt;
             note.updatedAt = data.note.updatedAt;
             note.updatedBy = data.note.updatedBy;
@@ -1413,7 +1550,7 @@
 
     // --- MENUS ---
     function closeMenus() {
-        ['share', 'ai'].forEach((name) => {
+        ['share', 'ai', 'more'].forEach((name) => {
             $(`menu-${name}`).classList.add('hidden');
             $(`btn-${name}`).setAttribute('aria-expanded', 'false');
         });
@@ -1579,6 +1716,7 @@
             icons();
             return;
         }
+        if (ai.global) $('ai-title').textContent = 'Answer from your notes';
         if (ai.status === 'loading') {
             body.innerHTML = `
                 <div class="py-10 flex flex-col items-center justify-center gap-3 text-center">
@@ -1601,6 +1739,12 @@
                     ? `<div class="mt-5 pt-4 border-t border-gray-100 space-y-1.5 text-xs text-gray-500">${ai.read ? `<p class="flex items-center gap-2"><i data-lucide="files" class="w-3.5 h-3.5 shrink-0"></i>Looked at ${ai.read} other note${ai.read === 1 ? '' : 's'}</p>` : ''}${(ai.remembered || []).map((m) => `<p class="flex items-start gap-2"><i data-lucide="brain" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Remembered${m.scope === 'family' ? ' for the family' : ''}: ${escapeHtml(m.text)}</span></p>`).join('')}${(ai.forgot || []).map((m) => `<p class="flex items-start gap-2"><i data-lucide="brain" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Forgot: ${escapeHtml(m.text)}</span></p>`).join('')}</div>`
                     : '');
             setMarkdownHtml($('ai-result'), ai.markdown);
+            if (ai.global) {
+                $('ai-title').textContent = 'Answer from your notes';
+                actions.innerHTML = '<div class="hidden sm:block"></div>' + aiButton('ai-copy', 'Copy', 'copy', false) + aiButton('ai-discard', 'Close', 'x', false);
+                icons();
+                return;
+            }
             const insertLabel = ai.mode === 'summarize' ? 'Insert summary' : ai.mode === 'action_items' ? 'Insert items' : 'Insert at end';
             actions.innerHTML =
                 aiButton('ai-replace', 'Replace note', 'replace', true, !editable) +
@@ -1609,6 +1753,506 @@
                 aiButton('ai-discard', 'Discard', 'x', false);
         }
         icons();
+    }
+
+    // --- EDITOR PACK: selection bar, slash commands, [[note links]], templates ---
+    const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const inDays = (n) => isoDate(new Date(Date.now() + n * 86400000));
+
+    const TEMPLATES = [
+        { id: 'video', name: 'Video plan', icon: 'clapperboard', md: () => `# Video: \n\n**Channel:** The Chowaniec Family\n**Filming day:** ${inDays(7)}\n**Who's in it:** \n\n## Idea\n\n\n## Script\n\n1. Intro\n2. \n3. Outro\n\n## Shot list\n\n| # | Shot | Who | Where | Props | Minutes |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Intro | | | | 5 |\n| 2 | | | | | 5 |\n\n## To do\n\n- [ ] Write the script\n- [ ] Get props\n- [ ] Film\n- [ ] Edit\n- [ ] Post\n` },
+        { id: 'shots', name: 'Shot list', icon: 'camera', md: () => `## Shot list\n\n| # | Shot | Who | Where | Props | Minutes |\n| --- | --- | --- | --- | --- | --- |\n| 1 | | | | | 5 |\n| 2 | | | | | 5 |\n| 3 | | | | | 5 |\n\n## Props to pack\n\n- [ ] \n` },
+        { id: 'meeting', name: 'Meeting agenda', icon: 'users', md: () => `# Meeting: \n\n**When:** ${inDays(1)}\n\n\`\`\`agenda\n{"title":"Agenda","items":[{"label":"Updates","minutes":5},{"label":"Main topic","minutes":10},{"label":"Who does what","minutes":5}]}\n\`\`\`\n\n## Notes\n\n\n## Decisions\n\n- \n\n## To-dos\n\n- [ ] @\n` },
+        { id: 'trip', name: 'Trip day', icon: 'plane', md: () => `# Trip day: \n\n\`\`\`countdown\n{"title":"Trip","events":[{"label":"Leave home","at":"${inDays(3)} 08:00"},{"label":"Takeoff","at":"${inDays(3)} 11:00"}]}\n\`\`\`\n\n## Schedule\n\n| Time | What | Where |\n| --- | --- | --- |\n| 08:00 | Leave home | |\n\n## Packing\n\n- [ ] Passports\n- [ ] Chargers\n- [ ] Snacks\n\n## Reminders\n\n- [ ] @family Check in for the flight ⏰ ${inDays(2)} 08:00\n` },
+        { id: 'ambassador', name: 'Ambassador profile', icon: 'award', md: () => `# Ambassador: \n\n**Platform:** \n**Joined:** ${inDays(0)}\n\n## This month\n\n- [ ] Post 2 videos\n- [ ] Share the family channel once\n\n## Ideas\n\n- \n\n## Notes\n\n` },
+        { id: 'packing', name: 'Packing list', icon: 'luggage', md: () => `# Packing list\n\n## Everyone\n\n- [ ] Passports\n- [ ] Chargers\n- [ ] Headphones\n\n## Clothes\n\n- [ ] \n\n## Snacks\n\n- [ ] \n` }
+    ];
+
+    // Inserts Markdown at the caret (on its own lines when it's a block), or fills an empty note. "¦" marks where the caret goes.
+    function insertSnippet(snippet, from, to) {
+        const ta = $('note-body');
+        const text = ta.value;
+        let start = from, end = to;
+        if (start == null) {
+            const c = live && !isRaw() ? live.caret() : { start: ta.selectionStart, end: ta.selectionEnd };
+            start = c ? c.start : text.length; end = c ? c.end : text.length;
+        }
+        let out = snippet;
+        const block = /\n/.test(snippet) || /^(#|\||```|>|-{3})/.test(snippet);
+        if (block) {
+            const before = text.slice(0, start), after = text.slice(end);
+            if (before && !before.endsWith('\n')) out = '\n' + out;
+            if (before && !/\n\n$/.test(before + (out.startsWith('\n') ? '\n' : '')) && /^(#|\||```)/.test(snippet)) out = '\n' + out;
+            if (after && !after.startsWith('\n')) out += '\n';
+        }
+        let caretAt = out.indexOf('¦');
+        out = out.replace('¦', '');
+        if (live && !isRaw()) live.remember();
+        ta.setRangeText(out, start, end, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        const pos = start + (caretAt >= 0 ? caretAt : out.length);
+        if (live && !isRaw()) live.focusAt(pos);
+        else { ta.focus(); ta.setSelectionRange(pos, pos); }
+        markDirty();
+        renderPreview();
+    }
+
+    function openTemplates(asNewNote) {
+        closeMenus();
+        state.tplNew = asNewNote === true;
+        $('tpl-list').innerHTML = TEMPLATES.map((t) => `<button type="button" data-tpl="${t.id}" class="text-left p-4 rounded-2xl border border-gray-100 hover:border-black flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center shrink-0"><i data-lucide="${t.icon}" class="w-5 h-5"></i></span><span class="text-sm font-medium text-black">${escapeHtml(t.name)}</span></button>`).join('');
+        showModal('tpl-modal');
+        icons();
+    }
+    async function useTemplate(id) {
+        const t = TEMPLATES.find((x) => x.id === id);
+        hideModal('tpl-modal');
+        if (!t) return;
+        if (state.tplNew || !state.current || !canEdit(state.current)) {
+            await newNote();
+            if (!state.current) return;
+        }
+        const md = t.md();
+        if (!$('note-body').value.trim()) {
+            const title = (md.match(/^# (.*)$/m) || [])[1];
+            if (title && !$('note-title').value.trim()) { $('note-title').value = title.replace(/:\s*$/, '') || t.name; $('note-title').dispatchEvent(new Event('input', { bubbles: true })); }
+        }
+        insertSnippet(md);
+    }
+
+    // Slash commands: type "/" at the start of a line (or after a space) for a quick menu.
+    const SLASH = [
+        { id: 'h', name: 'Heading', icon: 'heading', run: () => '## ¦' },
+        { id: 'check', name: 'Checklist', icon: 'list-checks', run: () => '- [ ] ¦' },
+        { id: 'bullet', name: 'Bullet list', icon: 'list', run: () => '- ¦' },
+        { id: 'num', name: 'Numbered list', icon: 'list-ordered', run: () => '1. ¦' },
+        { id: 'table', name: 'Table', icon: 'table', run: () => '| Column | Column |\n| --- | --- |\n| ¦ |  |' },
+        { id: 'remind', name: 'Reminder', icon: 'alarm-clock', run: () => { openRemind(); return null; } },
+        { id: 'countdown', name: 'Countdown', icon: 'timer', run: () => `\`\`\`countdown\n{"title":"¦Countdown","events":[{"label":"Big day","at":"${inDays(7)} 09:00"}]}\n\`\`\`` },
+        { id: 'agenda', name: 'Agenda timer', icon: 'list-todo', run: () => '```agenda\n{"title":"Agenda","items":[{"label":"Updates","minutes":5},{"label":"Main topic","minutes":10}]}\n```' },
+        { id: 'chart', name: 'Chart', icon: 'chart-column', run: () => '```diagram\n{"type":"chart","kind":"bar","title":"Chart","labels":["A","B","C"],"series":[{"name":"Count","values":[3,5,2]}]}\n```' },
+        { id: 'seats', name: 'Seat chart', icon: 'armchair', run: () => '```diagram\n{"type":"seats","title":"Seats","columns":["A","B","C","","D","E","F"],"rows":{"from":1,"to":4},"seats":{}}\n```' },
+        { id: 'layout', name: 'Placement layout', icon: 'layout-grid', run: () => '```diagram\n{"type":"layout","title":"Layout","width":10,"height":6,"top":"Back","bottom":"Front","items":[{"label":"Person","x":5,"y":3,"shape":"circle"}]}\n```' },
+        { id: 'diagram', name: 'Diagram with AI…', icon: 'sparkles', run: () => { openAsk('diagram'); return null; } },
+        { id: 'shots', name: 'Shot list', icon: 'camera', run: () => TEMPLATES[1].md().replace('| 1 | |', '| 1 | ¦|') },
+        { id: 'link', name: 'Link to a note', icon: 'link-2', run: () => '[[¦' },
+        { id: 'template', name: 'Template…', icon: 'layout-template', run: () => { openTemplates(); return null; } },
+        { id: 'quote', name: 'Quote', icon: 'quote', run: () => '> ¦' },
+        { id: 'divider', name: 'Divider', icon: 'minus', run: () => '---\n¦' },
+        { id: 'code', name: 'Code block', icon: 'code', run: () => '```\n¦\n```' },
+        { id: 'ask', name: 'Ask AI…', icon: 'message-square', run: () => { openAsk('ask'); return null; } }
+    ];
+    const pop = { kind: null, start: 0, query: '', items: [], index: 0 };
+
+    function popupTrigger() {
+        if (!live || isRaw() || !state.current || !canEdit(state.current) || aiTyping) return closePopup();
+        const c = live.caret();
+        if (!c || c.start !== c.end) return closePopup();
+        const text = $('note-body').value;
+        const ls = text.lastIndexOf('\n', c.start - 1) + 1;
+        const before = text.slice(ls, c.start);
+        let m = before.match(/(?:^|\s)\/([\w-]{0,20})$/);
+        if (m) return openPopup('slash', c.start - m[1].length - 1, m[1]);
+        m = before.match(/\[\[([^\]\n]{0,40})$/);
+        if (m) return openPopup('link', c.start - m[1].length - 2, m[1]);
+        closePopup();
+    }
+    function openPopup(kind, start, query) {
+        pop.kind = kind; pop.start = start; pop.query = query;
+        const q = query.toLowerCase();
+        if (kind === 'slash') pop.items = SLASH.filter((s) => !q || s.name.toLowerCase().includes(q) || s.id.startsWith(q)).slice(0, 8);
+        else pop.items = state.notes.filter((n) => n.id !== (state.current && state.current.id) && (!q || String(n.title).toLowerCase().includes(q))).slice(0, 7)
+            .map((n) => ({ id: n.id, name: n.title || 'Untitled note', icon: 'file-text' }));
+        if (!pop.items.length) return closePopup();
+        pop.index = Math.min(pop.index, pop.items.length - 1);
+        const menu = $('slash-menu');
+        menu.innerHTML = `<p class="px-3 pt-2 pb-1 text-[10px] font-mono uppercase tracking-widest text-gray-400">${kind === 'slash' ? 'Insert' : 'Link to a note'}</p>` +
+            pop.items.map((it, i) => `<button type="button" data-pop="${i}" class="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 text-sm text-left ${i === pop.index ? 'bg-gray-100 text-black' : 'text-gray-700'}"><i data-lucide="${it.icon}" class="w-4 h-4 text-gray-400 shrink-0"></i><span class="truncate">${escapeHtml(it.name)}</span></button>`).join('');
+        const r = live.rectAt(pop.start);
+        menu.classList.remove('hidden');
+        const h = menu.offsetHeight, w = menu.offsetWidth;
+        let top = r.top + (r.height || 22) + 6;
+        if (top + h > window.innerHeight - 90) top = Math.max(8, r.top - h - 6);
+        menu.style.top = top + 'px';
+        menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+        icons();
+    }
+    function closePopup() {
+        if (!pop.kind) return;
+        pop.kind = null; pop.index = 0;
+        $('slash-menu').classList.add('hidden');
+    }
+    function choosePopup(i) {
+        const it = pop.items[i];
+        if (!it) return;
+        const kind = pop.kind;
+        const c = live.caret();
+        const end = c ? c.end : pop.start;
+        closePopup();
+        if (kind === 'link') return insertSnippet(`[[${it.name}]]¦`, pop.start, end);
+        const ta = $('note-body');
+        const snippet = it.run();
+        if (snippet == null) {
+            // The command opened something else: just remove the "/word".
+            ta.setRangeText('', pop.start, end, 'end');
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            markDirty();
+            return;
+        }
+        insertSnippet(snippet, pop.start, end);
+        if (it.id === 'link') setTimeout(popupTrigger, 30);
+    }
+
+    // Selection bar: select text in the editor for quick AI actions (they come back as changes to approve).
+    const SEL_ACTIONS = {
+        rewrite: 'Rewrite the part I am pointing at so it reads better. Keep the meaning, the facts and the Markdown style.',
+        shorten: 'Make the part I am pointing at about half as long, keeping every key fact.',
+        fix: 'Fix spelling, grammar and punctuation in the part I am pointing at. Change nothing else.',
+        polish: 'Translate the part I am pointing at into Polish. Keep names, @mentions, ⏰ times and Markdown as they are.',
+        checklist: 'Turn the part I am pointing at into a Markdown checklist ("- [ ] " items), one item per task. Add @Name to an item when the text says who does it.'
+    };
+    let selTimer = 0;
+    function updateSelBar() {
+        clearTimeout(selTimer);
+        selTimer = setTimeout(() => {
+            const bar = $('sel-bar');
+            const ok = live && !isRaw() && state.current && canEdit(state.current) && !aiTyping && document.activeElement === live.el;
+            const c = ok ? live.caret() : null;
+            const text = c ? $('note-body').value.slice(c.start, c.end) : '';
+            if (!c || text.trim().length < 2) { bar.classList.add('hidden'); return; }
+            state.selTarget = text;
+            const sel = window.getSelection();
+            if (!sel.rangeCount) return;
+            const r = sel.getRangeAt(0).getBoundingClientRect();
+            bar.classList.remove('hidden');
+            const coarse = matchMedia('(pointer: coarse)').matches;
+            let top = coarse ? r.bottom + 10 : r.top - bar.offsetHeight - 8;
+            if (top < 8) top = r.bottom + 10;
+            if (top + bar.offsetHeight > window.innerHeight - 80) top = Math.max(8, r.top - bar.offsetHeight - 8);
+            bar.style.top = top + 'px';
+            bar.style.left = Math.max(8, Math.min(window.innerWidth - bar.offsetWidth - 8, r.left + r.width / 2 - bar.offsetWidth / 2)) + 'px';
+        }, 180);
+    }
+    function selAction(what) {
+        const target = state.selTarget;
+        $('sel-bar').classList.add('hidden');
+        if (!target || !state.current) return;
+        if (what === 'comment') { state.commentAnchor = target.slice(0, 300); renderComments(); showModal('comments-modal'); loadComments(); return; }
+        if (what === 'ask') return openAsk('ask', { text: target });
+        runAi('ask', `${SEL_ACTIONS[what]} Use propose_edits with action "replace" and find "@target".`, { text: target });
+    }
+
+    // [[Note links]]: open the note by title.
+    function openNoteByTitle(title) {
+        const t = String(title || '').trim().toLowerCase();
+        const n = state.notes.find((x) => String(x.title).trim().toLowerCase() === t) || state.notes.find((x) => String(x.title).toLowerCase().includes(t));
+        if (n) openNote(n.id);
+        else toast(`No note called “${title}” yet.`, 'warn');
+    }
+    async function loadBacklinks() {
+        const n = state.current;
+        const box = $('backlinks');
+        if (!n || !n.id) { box.classList.add('hidden'); return; }
+        try {
+            const data = await api(`${API}?backlinks=${encodeURIComponent(n.id)}`);
+            if (state.current !== n) return;
+            const list = data.notes || [];
+            box.classList.toggle('hidden', !list.length);
+            box.innerHTML = list.length ? `<p class="text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2">Mentioned in</p><div class="flex flex-wrap gap-2">${list.map((x) => `<button type="button" data-open-note="${escapeHtml(x.id)}" class="min-h-[36px] px-3 rounded-full border border-gray-200 hover:border-black text-xs text-gray-700 flex items-center gap-1.5"><i data-lucide="file-text" class="w-3.5 h-3.5 text-gray-400"></i>${escapeHtml(x.title)}</button>`).join('')}</div>` : '';
+            icons();
+        } catch (e) { box.classList.add('hidden'); }
+    }
+
+    // --- REVISIONS: comments, version history, approval, presenter view, print ---
+    function canApprove(n) { return !!n && !!n.id && (isOwner(n) || !!state.user.host); }
+    function renderRevisionBits() {
+        const n = state.current;
+        if (!n) return;
+        const ok = !!n.approved;
+        $('approved-banner').classList.toggle('hidden', !ok);
+        $('approved-banner').classList.toggle('flex', ok);
+        if (ok) $('approved-text').textContent = `Approved by ${n.approved.by} · ${new Date(n.approved.at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}. Editing is locked; ${n.approved.by === state.user.name ? 'you' : n.approved.by} or a host can remove the approval.`;
+        $('more-approve-label').textContent = ok ? 'Remove approval' : 'Mark as approved';
+        document.querySelector('[data-more="approve"]').classList.toggle('hidden', !canApprove(n));
+        const open = (state.comments || []).filter((c) => !c.resolved).length;
+        $('comment-dot').textContent = open;
+        $('comment-dot').classList.toggle('hidden', !open);
+        $('comment-dot').classList.toggle('flex', !!open);
+        $('more-comments-label').textContent = open ? `Comments (${open})` : 'Comments';
+        markComments();
+    }
+
+    async function loadComments() {
+        const n = state.current;
+        if (!n || !n.id) { state.comments = []; renderRevisionBits(); return; }
+        try {
+            const data = await api(`${API}?comments=${encodeURIComponent(n.id)}`);
+            if (state.current === n) { state.comments = data.comments || []; renderRevisionBits(); if (!$('comments-modal').classList.contains('hidden')) renderComments(); }
+        } catch (e) { /* offline: keep what we had */ }
+    }
+
+    // Underline the lines open comments are about, in the live editor.
+    function markComments() {
+        if (!live || !window.CSS || !CSS.highlights || typeof Highlight !== 'function') return;
+        const text = $('note-body').value;
+        const ranges = [];
+        (state.comments || []).filter((c) => !c.resolved && c.anchor).forEach((c) => {
+            const at = text.indexOf(c.anchor);
+            if (at < 0) return;
+            const r = live.range ? live.range(at, at + c.anchor.length) : null;
+            if (r) ranges.push(r);
+        });
+        if (ranges.length) CSS.highlights.set('note-comment', new Highlight(...ranges));
+        else CSS.highlights.delete('note-comment');
+    }
+
+    function currentLineText() {
+        const ta = $('note-body');
+        const c = live && !isRaw() ? live.caret() : { start: ta.selectionStart, end: ta.selectionEnd };
+        if (!c) return '';
+        const text = ta.value;
+        if (c.end > c.start) return text.slice(c.start, c.end).trim().slice(0, 300);
+        const ls = text.lastIndexOf('\n', c.start - 1) + 1, le = text.indexOf('\n', c.start) === -1 ? text.length : text.indexOf('\n', c.start);
+        return text.slice(ls, le).trim().slice(0, 300);
+    }
+
+    function openComments() {
+        closeMenus();
+        state.commentAnchor = currentLineText();
+        renderComments();
+        showModal('comments-modal');
+        loadComments();
+    }
+
+    function renderComments() {
+        const list = state.comments || [];
+        const n = state.current;
+        const quote = (a) => (a ? `<p class="text-xs text-gray-500 border-l-2 border-violet-300 pl-2 mb-1.5 line-clamp-2">${escapeHtml(a)}</p>` : '');
+        const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        const open = list.filter((c) => !c.resolved), done = list.filter((c) => c.resolved);
+        const card = (c) => `
+            <div class="rounded-2xl border ${c.resolved ? 'border-gray-100 opacity-60' : 'border-violet-100 bg-violet-50/40'} p-3">
+                ${quote(c.anchor)}
+                <p class="text-sm text-gray-800 whitespace-pre-wrap">${escapeHtml(c.text)}</p>
+                <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400">
+                    <span>${escapeHtml(c.by)} · ${escapeHtml(when(c.at))}${c.resolved ? ` · resolved${c.resolvedBy ? ' by ' + escapeHtml(c.resolvedBy) : ''}` : ''}</span>
+                    ${!c.resolved && canEdit(n) ? `<button type="button" data-cmt="fix" data-id="${escapeHtml(c.id)}" class="text-violet-700 font-medium hover:underline">AI, fix this</button>` : ''}
+                    <button type="button" data-cmt="${c.resolved ? 'reopen' : 'resolve'}" data-id="${escapeHtml(c.id)}" class="text-gray-600 font-medium hover:underline">${c.resolved ? 'Reopen' : 'Resolve'}</button>
+                    ${c.by === state.user.name || canApprove(n) ? `<button type="button" data-cmt="delete" data-id="${escapeHtml(c.id)}" class="text-red-600 hover:underline">Delete</button>` : ''}
+                </div>
+            </div>`;
+        $('comments-list').innerHTML = list.length
+            ? open.map(card).join('') + (done.length ? `<p class="text-[10px] font-mono uppercase tracking-widest text-gray-400 pt-2">Resolved</p>` + done.map(card).join('') : '')
+            : '<p class="text-sm text-gray-400 py-6 text-center">No comments yet. Tap a line in the note, then add a comment about it here.</p>';
+        $('comment-anchor').innerHTML = state.commentAnchor ? `<div class="flex items-start gap-2 font-sans"><span class="flex-1 text-xs text-gray-500 border-l-2 border-violet-300 pl-2 line-clamp-2">About: ${escapeHtml(state.commentAnchor)}</span><button type="button" data-cmt="unanchor" class="text-[11px] text-gray-400 hover:text-black">Remove</button></div>` : '';
+        $('comment-anchor').classList.toggle('hidden', !state.commentAnchor);
+        icons();
+    }
+
+    async function sendComment() {
+        const n = state.current;
+        const text = $('comment-text').value.trim();
+        if (!n || !n.id || !text) return;
+        $('comment-send').disabled = true;
+        try {
+            const data = await api(API, { method: 'POST', body: { action: 'comment', id: n.id, text, anchor: state.commentAnchor || '' } });
+            state.comments = data.comments || [];
+            $('comment-text').value = '';
+            state.commentAnchor = '';
+            renderComments();
+            renderRevisionBits();
+        } catch (e) { toast(e.message, 'error'); }
+        $('comment-send').disabled = false;
+    }
+
+    async function commentAction(btn) {
+        const n = state.current;
+        const what = btn.dataset.cmt;
+        if (what === 'unanchor') { state.commentAnchor = ''; return renderComments(); }
+        const c = (state.comments || []).find((x) => x.id === btn.dataset.id);
+        if (!c || !n) return;
+        if (what === 'fix') {
+            hideModal('comments-modal');
+            const target = c.anchor && $('note-body').value.includes(c.anchor) ? { text: c.anchor } : null;
+            state.fixingComment = c.id;
+            return runAi('ask', `${c.by} left this comment${c.anchor ? ' about the part I am pointing at' : ''}: “${c.text}”. Change the note to address it with propose_edits (small, targeted edits).`, target);
+        }
+        try {
+            const data = await api(API, { method: 'PUT', body: { id: n.id, action: what === 'delete' ? 'comment-delete' : 'comment-resolve', commentId: c.id, resolved: what === 'resolve' } });
+            state.comments = data.comments || [];
+            renderComments();
+            renderRevisionBits();
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // Version history
+    function lineDiff(a, b) {
+        const A = a.split('\n'), B = b.split('\n');
+        if (A.length * B.length > 4e6) return B.map((l) => ({ t: '=', l }));
+        const dp = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
+        for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+        const out = [];
+        let i = 0, j = 0;
+        while (i < A.length && j < B.length) {
+            if (A[i] === B[j]) { out.push({ t: '=', l: A[i] }); i++; j++; }
+            else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ t: '-', l: A[i++] });
+            else out.push({ t: '+', l: B[j++] });
+        }
+        while (i < A.length) out.push({ t: '-', l: A[i++] });
+        while (j < B.length) out.push({ t: '+', l: B[j++] });
+        return out;
+    }
+
+    async function openHistory() {
+        closeMenus();
+        const n = state.current;
+        if (!n || !n.id) return toast('Save the note first.', 'warn');
+        state.history = { list: null, pick: null, version: null, show: 'changes' };
+        renderHistory();
+        showModal('history-modal');
+        try {
+            const data = await api(`${API}?versions=${encodeURIComponent(n.id)}`);
+            state.history.list = data.versions || [];
+            renderHistory();
+            if (state.history.list[1]) pickVersion(state.history.list[1].key);
+            else if (state.history.list[0]) pickVersion(state.history.list[0].key);
+        } catch (e) {
+            state.history.list = [];
+            state.history.error = e.message;
+            renderHistory();
+        }
+    }
+
+    async function pickVersion(key) {
+        const n = state.current;
+        state.history.pick = key;
+        state.history.version = null;
+        renderHistory();
+        try {
+            const data = await api(`${API}?version=${encodeURIComponent(n.id)}&key=${encodeURIComponent(key)}`);
+            if (state.history && state.history.pick === key) { state.history.version = data.version; renderHistory(); }
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function renderHistory() {
+        const h = state.history;
+        if (!h) return;
+        const via = { ai: ['sparkles', 'AI edit'], restore: ['rotate-ccw', 'Restored'], tick: ['check', 'Ticked items'], create: ['file-plus', 'Created'], approve: ['badge-check', 'Approval'], edit: ['pencil', 'Edited'] };
+        $('history-list').innerHTML = !h.list ? '<div class="p-4 text-sm text-gray-400">Loading…</div>' : !h.list.length ? `<div class="p-4 text-sm text-gray-400">${escapeHtml(h.error || 'No saved versions yet. Versions are kept from now on, every time the note is saved.')}</div>` :
+            h.list.map((v, i) => {
+                const [ic, label] = via[v.via] || via.edit;
+                return `<button type="button" data-version="${escapeHtml(v.key)}" class="w-full text-left px-3 py-2.5 rounded-xl ${h.pick === v.key ? 'bg-gray-100' : 'hover:bg-gray-50'}">
+                    <span class="flex items-center gap-2 text-sm text-black"><i data-lucide="${ic}" class="w-3.5 h-3.5 ${v.via === 'ai' ? 'text-violet-600' : 'text-gray-400'}"></i>${escapeHtml(new Date(v.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}${i === 0 ? ' <span class="text-[10px] text-emerald-600 font-medium">current</span>' : ''}</span>
+                    <span class="block text-[11px] text-gray-400 pl-5">${escapeHtml(label)} by ${escapeHtml(v.by)}</span></button>`;
+            }).join('');
+        const view = $('history-view');
+        const actions = $('history-actions');
+        if (!h.version) {
+            view.innerHTML = h.pick ? '<div class="py-10 flex justify-center"><i data-lucide="loader-circle" class="w-5 h-5 spin"></i></div>' : '';
+            actions.innerHTML = '';
+            icons();
+            return;
+        }
+        const tabs = `<div class="inline-flex bg-gray-50 border border-gray-100 rounded-full p-1 mb-4 text-xs font-medium">${['changes', 'page'].map((t) => `<button type="button" data-hist-show="${t}" class="min-h-[34px] px-3 rounded-full ${h.show === t ? 'bg-white shadow-sm text-black' : 'text-gray-500'}">${t === 'changes' ? 'Changes from now' : 'How it looked'}</button>`).join('')}</div>`;
+        if (h.show === 'page') {
+            view.innerHTML = tabs + `<h2 class="font-serif text-2xl mb-3">${escapeHtml(h.version.title)}</h2><div id="history-page" class="md-preview"></div>`;
+            setMarkdownHtml($('history-page'), h.version.markdown);
+        } else {
+            const diff = lineDiff($('note-body').value, h.version.markdown);
+            const changed = diff.filter((d) => d.t !== '=').length;
+            view.innerHTML = tabs + (changed ? `<p class="text-xs text-gray-500 mb-3"><span class="diff-line diff-add">green</span> is in this version but not now; <span class="diff-line diff-del">red</span> is in the note now but not in this version.</p>` +
+                diff.map((d) => (d.t === '=' ? (d.l.trim() ? `<div class="diff-line text-gray-400">${escapeHtml(d.l)}</div>` : '') : `<div class="diff-line ${d.t === '+' ? 'diff-add' : 'diff-del'}">${escapeHtml(d.l) || '&nbsp;'}</div>`)).join('')
+                : '<p class="text-sm text-gray-500">This version is the same as the note now.</p>');
+        }
+        const can = canEdit(state.current);
+        actions.innerHTML = `<button type="button" data-close="history-modal" class="min-h-[44px] px-5 rounded-xl text-xs font-medium text-gray-500 hover:bg-gray-50">Close</button>` +
+            (can ? `<button type="button" data-hist-restore class="min-h-[44px] px-5 rounded-xl bg-black text-white text-xs font-medium flex items-center gap-2"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Restore this version</button>` : '');
+        icons();
+    }
+
+    function restoreVersion() {
+        const v = state.history && state.history.version;
+        if (!v || !canEdit(state.current)) return;
+        hideModal('history-modal');
+        const ta = $('note-body');
+        if (live && !isRaw()) live.remember();
+        ta.setRangeText(v.markdown, 0, ta.value.length, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        if (v.title && v.title !== $('note-title').value) { $('note-title').value = v.title; $('note-title').dispatchEvent(new Event('input', { bubbles: true })); }
+        state.nextVia = 'restore';
+        markDirty();
+        renderPreview();
+        scheduleSave(0);
+        toast('Version restored · the newer one is still in the history');
+    }
+
+    async function toggleApproval() {
+        closeMenus();
+        const n = state.current;
+        if (!canApprove(n)) return;
+        await saveNow({ force: true });
+        try {
+            const data = await api(API, { method: 'PUT', body: { id: n.id, approve: !n.approved } });
+            n.approved = data.note.approved || null;
+            n.lockEdit = !!data.note.lockEdit;
+            n.etag = data.etag;
+            upsertSummary(data.note);
+            renderEditor();
+            toast(n.approved ? 'Approved · editing is locked' : 'Approval removed');
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // Presenter view: big, clean text for a phone or TV; keeps the screen on.
+    let wakeLock = null;
+    async function openPresenter() {
+        closeMenus();
+        const n = state.current;
+        if (!n) return;
+        $('pv-title').textContent = $('note-title').value || 'Untitled note';
+        setMarkdownHtml($('pv-body'), $('note-body').value);
+        const p = $('presenter');
+        let size = 26;
+        try { size = Number(localStorage.getItem('chowaniec_pv_size')) || 26; p.classList.toggle('dark', localStorage.getItem('chowaniec_pv_dark') === '1'); } catch (e) { /* ignore */ }
+        p.style.setProperty('--pv-size', size + 'px');
+        p.classList.remove('hidden');
+        p.classList.add('flex');
+        document.body.classList.add('presenting');
+        icons();
+        try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* not allowed */ }
+    }
+    function closePresenter() {
+        const p = $('presenter');
+        p.classList.add('hidden');
+        p.classList.remove('flex');
+        document.body.classList.remove('presenting');
+        try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignore */ }
+        wakeLock = null;
+    }
+    function presenterAction(what) {
+        const p = $('presenter');
+        let size = parseInt(getComputedStyle(p).getPropertyValue('--pv-size'), 10) || 26;
+        if (what === 'bigger') size = Math.min(56, size + 3);
+        if (what === 'smaller') size = Math.max(16, size - 3);
+        if (what === 'theme') p.classList.toggle('dark');
+        if (what === 'close') return closePresenter();
+        p.style.setProperty('--pv-size', size + 'px');
+        try { localStorage.setItem('chowaniec_pv_size', String(size)); localStorage.setItem('chowaniec_pv_dark', p.classList.contains('dark') ? '1' : '0'); } catch (e) { /* ignore */ }
+    }
+
+    function printNote() {
+        closeMenus();
+        const n = state.current;
+        if (!n) return;
+        const root = $('print-root');
+        root.innerHTML = `<h1 class="print-title"></h1><p class="print-meta"></p><div id="print-body"></div>`;
+        root.querySelector('.print-title').textContent = $('note-title').value || 'Untitled note';
+        root.querySelector('.print-meta').textContent = `${n.owner ? 'By ' + n.owner + ' · ' : ''}${new Date().toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' })}${n.approved ? ` · Approved by ${n.approved.by}` : ''}`;
+        setMarkdownHtml(root.querySelector('#print-body'), $('note-body').value);
+        document.body.classList.add('printing');
+        const done = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+        window.addEventListener('afterprint', done);
+        setTimeout(() => { window.print(); setTimeout(done, 1000); }, 350);   // a moment for diagrams to draw
     }
 
     // --- REMINDERS ---
@@ -1812,6 +2456,7 @@
         $('ai-typing').classList.remove('hidden');
         $('ai-typing').classList.add('flex');
         if (useLive) { live.remember(); live.setLocked(true); }
+        state.nextVia = 'ai';
         const getText = () => (useLive ? live.text() : ta.value);
         const splice = (s, e, t) => {
             if (useLive) live.splice(s, e, t);
@@ -1860,6 +2505,13 @@
             if (useLive && endAt != null && isDesktop()) live.focusAt(endAt);   // so Ctrl+Z can undo it right away
             const cur = $('ai-cursor');
             if (cur) cur.classList.remove('on');
+            if (state.fixingComment && done) {
+                // The AI addressed a comment: mark it resolved.
+                const cid = state.fixingComment;
+                state.fixingComment = null;
+                api(API, { method: 'PUT', body: { id: state.current.id, action: 'comment-resolve', commentId: cid, resolved: true } })
+                    .then((d) => { state.comments = d.comments || []; renderRevisionBits(); }).catch(() => {});
+            }
             $('ai-typing').classList.add('hidden');
             $('ai-typing').classList.remove('flex');
             aiTyping = null;
@@ -1943,10 +2595,16 @@
             const chip = e.target.closest('[data-filter]');
             if (!chip) return;
             state.filter = chip.dataset.filter;
+            if (state.filter === 'tasks') loadMyTasks();
             renderList();
         });
 
         $('notes-list').addEventListener('click', (e) => {
+            const tick = e.target.closest('[data-tick]');
+            if (tick) return tickMyTask(tick);
+            const openIt = e.target.closest('[data-open-note]');
+            if (openIt) return openNote(openIt.dataset.openNote);
+            if (e.target.closest('[data-ask-notes]')) return askNotes(state.search.trim());
             const item = e.target.closest('.note-item');
             if (item) openNote(item.dataset.id);
         });
@@ -1984,6 +2642,36 @@
         });
 
         $('remind-submit').addEventListener('click', submitRemind);
+        $('tpl-list').addEventListener('click', (e) => { const b = e.target.closest('[data-tpl]'); if (b) useTemplate(b.dataset.tpl); });
+        $('btn-template').addEventListener('click', () => openTemplates(true));
+        $('slash-menu').addEventListener('mousedown', (e) => { e.preventDefault(); const b = e.target.closest('[data-pop]'); if (b) choosePopup(Number(b.dataset.pop)); });
+        $('sel-bar').addEventListener('mousedown', (e) => { e.preventDefault(); const b = e.target.closest('[data-sel]'); if (b) selAction(b.dataset.sel); });
+        $('backlinks').addEventListener('click', (e) => { const b = e.target.closest('[data-open-note]'); if (b) openNote(b.dataset.openNote); });
+        if (live) {
+            live.el.addEventListener('input', () => setTimeout(popupTrigger, 0));
+            live.el.addEventListener('blur', () => setTimeout(() => { closePopup(); if (!document.activeElement || !document.activeElement.closest('#sel-bar')) $('sel-bar').classList.add('hidden'); }, 150));
+            // Tap a [[note link]] to open that note.
+            live.el.addEventListener('mousedown', (e) => {
+                const a = e.target.closest('.lv-notelink');
+                if (!a) return;
+                e.preventDefault();
+                openNoteByTitle(a.dataset.title);
+            });
+        }
+        document.addEventListener('selectionchange', updateSelBar);
+        document.addEventListener('keydown', (e) => {
+            if (!pop.kind) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); pop.index = (pop.index + (e.key === 'ArrowDown' ? 1 : -1) + pop.items.length) % pop.items.length; openPopup(pop.kind, pop.start, pop.query); }
+            else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); choosePopup(pop.index); }
+            else if (e.key === 'Escape') { e.preventDefault(); closePopup(); }
+        }, true);
+        $('preview-box').addEventListener('click', (e) => { const a = e.target.closest('.note-link'); if (a) { e.preventDefault(); openNoteByTitle(a.dataset.title); } });
+        $('pick-list').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-pick]');
+            if (!b) return;
+            hideModal('pick-modal');
+            runAi('ask', `Read the meeting note “${b.dataset.title}” (id ${b.dataset.pick}) with read_note. Find every piece of feedback, request, correction or decision in that meeting that is about THIS note (its topic, its plan, its details), and propose edits to this note for each of them with propose_edits. If nothing in the meeting is about this note, say so in one line.`);
+        });
         $('remind-who').addEventListener('click', (e) => {
             const b = e.target.closest('[data-remind-person]');
             if (!b || !state.remind) return;
@@ -2035,10 +2723,32 @@
 
         $('btn-share').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu('share'); });
         $('btn-ai').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu('ai'); });
+        $('btn-more').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu('more'); });
+        $('menu-more').addEventListener('click', (e) => {
+            const item = e.target.closest('[data-more]');
+            if (!item) return;
+            const what = item.dataset.more;
+            if (what === 'comments') openComments();
+            else if (what === 'history') openHistory();
+            else if (what === 'approve') toggleApproval();
+            else if (what === 'present') openPresenter();
+            else if (what === 'print') printNote();
+        });
+        $('comment-send').addEventListener('click', sendComment);
+        $('comments-list').addEventListener('click', (e) => { const b = e.target.closest('[data-cmt]'); if (b) commentAction(b); });
+        $('comment-anchor').addEventListener('click', (e) => { const b = e.target.closest('[data-cmt]'); if (b) commentAction(b); });
+        $('history-list').addEventListener('click', (e) => { const b = e.target.closest('[data-version]'); if (b) pickVersion(b.dataset.version); });
+        $('history-view').addEventListener('click', (e) => { const b = e.target.closest('[data-hist-show]'); if (b && state.history) { state.history.show = b.dataset.histShow; renderHistory(); } });
+        $('history-actions').addEventListener('click', (e) => { if (e.target.closest('[data-hist-restore]')) restoreVersion(); });
+        $('presenter').addEventListener('click', (e) => { const b = e.target.closest('[data-pv]'); if (b) presenterAction(b.dataset.pv); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('presenter').classList.contains('hidden')) closePresenter(); });
         $('menu-ai').addEventListener('click', (e) => {
             const item = e.target.closest('[data-ai]');
             if (!item) return;
             if (item.dataset.ai === 'ask' || item.dataset.ai === 'diagram') openAsk(item.dataset.ai);
+            else if (item.dataset.ai === 'feedback') openFeedbackPicker();
+            else if (item.dataset.ai === 'shots') { closeMenus(); runAi('ask', 'Turn the plan in this note into a shot list. Add it with propose_edits right after the plan (or at the end): a "## Shot list" table with columns # | Shot | Who | Where | Props | Minutes (guess sensible minutes), a final **Total** row adding up the minutes, then a "## Props to pack" checklist with every prop from the table. Use only what the note says; leave unknown cells empty.'); }
+            else if (item.dataset.ai === 'review') { closeMenus(); runAi('ask', 'Check this note before it is shared with Nicole, a busy adult who reads it quickly on her phone. Do NOT change the note and do not use propose_edits. List what is missing, unclear or wrong: missing dates, times or places; empty sections; tasks without a person; mistakes; anything that contradicts other notes (search them if it helps). Short bullets, most important first. End with one line: **Ready to share** or **Fix these first**.'); }
             else if (item.dataset.ai === 'memory') openMemory();
             else runAi(item.dataset.ai);
         });
@@ -2184,6 +2894,7 @@
         icons();
 
         const deepId = new URLSearchParams(window.location.search).get('id');
+        if (new URLSearchParams(window.location.search).get('filter') === 'tasks') { state.filter = 'tasks'; loadMyTasks(); }
         // The saved list shows straight away; the network copy replaces it a moment later.
         const savedList = Offline.readList();
         if (savedList) {

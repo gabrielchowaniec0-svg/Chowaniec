@@ -63,6 +63,15 @@ window.DIRECTORY_CONFIG = [
     description: "Monthly checklists for the family's ambassadors: who's on track, who's behind, and their personal links."
   },
   {
+    id: "board",
+    title: "Content board",
+    path: "/board/",
+    localFallback: "./board/index.html",
+    icon: "layout-dashboard",
+    status: "Active",
+    description: "Every family video from idea to posted. Drag cards along, and let the AI update it from meeting notes."
+  },
+  {
     id: "uploader",
     title: "Note Uploader",
     path: "/uploader/",
