@@ -201,6 +201,7 @@
     { label: 'Notes', href: '/notes/', icon: 'notes', c: '#d97706' },
     { label: 'Lists', href: '/lists/', icon: 'lists', c: '#16a34a' },
     { label: 'Content board', href: '/board/', icon: 'video', c: '#9333ea' },
+    { label: 'Ambassadors', href: '/ambassadors/', icon: 'award', c: '#ea580c' },
     { label: 'Note Uploader', href: '/uploader/', icon: 'fileText', c: '#0f766e', unread: '/.netlify/functions/uploads?unread=1' },
     { label: 'Meet', href: '/meet/', icon: 'video', c: '#0284c7' },
     { label: 'Watch party', href: '/watch/', icon: 'tv', c: '#e11d48' },
@@ -401,13 +402,17 @@
         return '<a class="ch-more__item" href="' + m.href + '" style="--i:' + i + '"' + (here ? ' aria-current="page"' : '') + '><span class="ch-more__tile" style="--c:' + m.c + '">' + icon(m.icon, 26) + '</span><span>' + esc(m.label) + '</span></a>';
       }).join('') + '</div>' +
       (u.name ? '<a class="ch-more__me" href="/settings/">' + avatar(u.name) + '<span><b>' + esc(u.name) + '</b><small>Profile, theme and notifications</small></span>' + icon('chevronRight', 18) + '</a>' : '') +
+      (u.name && u.name !== 'Guest' ? '<button type="button" class="ch-more__me" data-feedback style="width:100%;border:0;font:inherit;text-align:left;cursor:pointer;margin-top:8px"><span class="ch-more__tile" style="--c:#7c3aed;width:40px;height:40px">' + icon('sparkles', 20) + '</span><span><b>Idea or problem?</b><small>Tell Gabriel, with a screenshot</small></span>' + icon('chevronRight', 18) + '</button>' : '') +
       '</div>';
     document.body.appendChild(el);
     moreSheet = sheet(el);
     var btn = function () { return nav && nav.querySelector('[data-tab="more"]'); };
     el.addEventListener('ch-sheet-open', function () { var b = btn(); if (b) { b.setAttribute('aria-expanded', 'true'); b.classList.add('is-on'); } });
     el.addEventListener('ch-sheet-close', function () { var b = btn(); if (b) { b.setAttribute('aria-expanded', 'false'); if (activeTab() !== 'more') b.classList.remove('is-on'); } });
-    el.addEventListener('click', function (e) { if (e.target.closest('.ch-more__item')) hap('light'); });
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('.ch-more__item')) hap('light');
+      if (e.target.closest('[data-feedback]')) { hap('light'); moreSheet.close(); setTimeout(openFeedback, 320); }
+    });
     // Tiles with an `unread` URL ({ unread }) get a count badge.
     MORE.forEach(function (m) {
       if (!m.unread || !u.key) return;
@@ -422,6 +427,14 @@
     return moreSheet;
   }
   function openMore() { buildMore().open(); }
+  // "Idea or problem?": /feedback.js is loaded the first time it's needed.
+  function openFeedback(preset) {
+    if (window.ChowaniecFeedback) return window.ChowaniecFeedback.open(preset);
+    var s = document.createElement('script');
+    s.src = '/feedback.js';
+    s.onload = function () { if (window.ChowaniecFeedback) window.ChowaniecFeedback.open(preset); };
+    document.head.appendChild(s);
+  }
   function closeMore() { if (moreSheet) moreSheet.close(); }
 
   // ---------- on-screen keyboard ----------
@@ -631,6 +644,7 @@
 
   window.ChowaniecUI = window.ChowaniecUI || {};
   Object.assign(window.ChowaniecUI, { icon: icon, avatar: avatar, colorFor: colorFor, sheet: sheet, initHeaders: initHeaders, esc: esc });
+  window.ChowaniecOpenFeedback = openFeedback;
   window.ChowaniecNav = {
     show: function () { forcedHidden = false; update(); },
     hide: function () { forcedHidden = true; update(); },
