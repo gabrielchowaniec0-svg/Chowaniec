@@ -32,6 +32,7 @@
 #qj ul { list-style: none; margin: 0; padding: 4px 8px 10px; overflow-y: auto; }
 #qj li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; cursor: pointer; min-height: 44px; justify-content: center; }
 #qj li[aria-selected="true"] { background: #f4f4f5; }
+#qj li.qj-app { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; padding: 7px 12px; }
 #qj .qj-t { font-size: 15px; font-weight: 600; } #qj .qj-s { font-size: 12.5px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #qj .qj-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .5; padding: 8px 12px 2px; }
 @keyframes qj-in { from { transform: translateY(-10px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }`;
@@ -67,9 +68,10 @@
     const section = (label, list) => {
       if (!list.length) return;
       html += `<li class="qj-h" role="presentation">${esc(label)}</li>`;
-      list.forEach((it) => { html += `<li role="option" data-i="${items.length}" aria-selected="false"><span class="qj-t">${esc(it.title)}</span>${it.sub ? `<span class="qj-s">${esc(it.sub)}</span>` : ''}</li>`; items.push(it); });
+      list.forEach((it) => { html += `<li role="option" data-i="${items.length}" aria-selected="false"${it.app ? ' class="qj-app"' : ''}>${it.app || ''}<span class="qj-t">${esc(it.title)}</span>${it.sub ? `<span class="qj-s">${esc(it.sub)}</span>` : ''}</li>`; items.push(it); });
     };
-    section('Pages', pages.map((p) => ({ title: p.title, url: p.url })));
+    const AI = window.ChowaniecAppIcons;
+    section('Pages', pages.map((p) => ({ title: p.title, url: p.url, app: AI ? AI.html(AI.forHref(p.url), 30) : '' })));
     section('Notes', found.filter((f) => f.type === 'note').map((f) => ({ title: f.title, sub: f.snippet, url: f.url })));
     section('Events', found.filter((f) => f.type === 'event').map((f) => ({ title: f.title, sub: f.snippet, url: f.url })));
     section('Chats', found.filter((f) => f.type === 'chat').map((f) => ({ title: `${f.user} in ${f.roomName}`, sub: f.snippet, url: f.url })));

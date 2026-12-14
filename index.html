@@ -16,6 +16,7 @@
     <!-- Passcodes (hashed), the app directory and social links -->
     <script src="passwords.js"></script>
     <script src="directory.js"></script>
+    <script src="/app-icons.js"></script>
     <script src="social.js"></script>
     <script src="/appnav.js" defer></script>
     <style>
@@ -191,6 +192,8 @@
       .hub-app__tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%); }
       .hub-app__tile svg { position: relative; z-index: 1; width: 26px; height: 26px; color: var(--c); }
       html[data-theme="dark"] .hub-app__tile svg { color: color-mix(in srgb, var(--c) 60%, #fff); }
+      .hub-app__tile--app { background: none; border: 0; box-shadow: none; border-radius: 29%; }
+      .hub-app__tile--app::after { display: none; }
       .hub-app:hover .hub-app__tile { transform: translateY(-3px); box-shadow: var(--ch-shadow-3); }
       .hub-app:active .hub-app__tile { transform: scale(.92); }
       .hub-app.soon { opacity: .5; cursor: default; }
@@ -596,7 +599,8 @@
           const c = APP_COLORS[item.id] || (window.ChowaniecUI ? window.ChowaniecUI.colorFor(item.id) : '#555');
           const name = SHORT[item.id] || item.title.replace(/^Chowaniec\s+/, '');
           const active = item.status === 'Active';
-          const tile = `<span class="hub-app__tile" style="--c:${c}">${ic(item.icon, 26)}${locked && active ? `<span class="lock">${ic('lock', 12)}</span>` : ''}</span><span>${esc(name)}</span>`;
+          const AI = window.ChowaniecAppIcons, art = AI && AI.html(item.id);
+          const tile = `<span class="hub-app__tile${art ? ' hub-app__tile--app' : ''}" style="--c:${c}">${art || ic(item.icon, 26)}${locked && active ? `<span class="lock">${ic('lock', 12)}</span>` : ''}</span><span>${esc(name)}</span>`;
           if (!active) return `<span class="hub-app soon" title="Coming soon" aria-disabled="true">${tile}</span>`;
           if (locked) return `<button type="button" class="hub-app" title="${esc(item.description)}" onclick="requestAccess({ type: 'redirect', target: '${esc(item.path)}', localFallback: '${esc(item.localFallback)}' })">${tile}</button>`;
           return `<a class="hub-app" href="${esc(item.path)}" title="${esc(item.description)}">${tile}</a>`;
