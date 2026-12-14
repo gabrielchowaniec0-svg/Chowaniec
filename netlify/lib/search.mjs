@@ -26,7 +26,7 @@ function snippet(text, ws, size = 140) {
 
 export async function searchEverything(user, query) {
   const ws = words(query);
-  if (!ws.length || ws.join('').length < 2) return { query: String(query || ''), notes: [], chats: [], meetings: [], events: [], total: 0 };
+  if (!ws.length || ws.join('').length < 2) return { query: String(query || ''), notes: [], chats: [], meetings: [], events: [], videos: [], total: 0 };
   const today = todayLocal().date;
 
   const notesPromise = listVisible(user).then((list) => list
@@ -56,6 +56,13 @@ export async function searchEverything(user, query) {
     .slice(0, PER_GROUP)
     .map((e) => ({ type: 'event', id: e.id, title: e.title, snippet: `${describeWhen(e)}${e.location ? ` · ${e.location}` : ''}`, when: e.date, url: `/calendar/?event=${e.id}` })));
 
-  const [notes, chats, meetings, events] = await Promise.all([notesPromise, chatsPromise, meetingsPromise, eventsPromise]);
-  return { query: String(query || ''), notes, chats, meetings, events, total: notes.length + chats.length + meetings.length + events.length };
+  // Videos on the content board.
+  const videosPromise = import('./board-store.mjs').then(({ getBoard, COLUMN_NAMES }) => getBoard().then((B) => (B.cards || [])
+    .filter((c) => matches(`${c.title}\n${c.notes || ''}\n${(c.people || []).join(' ')}\n${c.channel || ''}`.toLowerCase(), ws))
+    .slice(0, PER_GROUP)
+    .map((c) => ({ type: 'video', id: c.id, title: c.title, snippet: `${COLUMN_NAMES[c.column] || c.column}${c.channel ? ` · ${c.channel}` : ''}${c.due ? ` · due ${c.due}` : ''}`, when: c.updatedAt, url: `/board/?card=${encodeURIComponent(c.id)}` }))))
+    .catch(() => []);
+
+  const [notes, chats, meetings, events, videos] = await Promise.all([notesPromise, chatsPromise, meetingsPromise, eventsPromise, videosPromise]);
+  return { query: String(query || ''), notes, chats, meetings, events, videos, total: notes.length + chats.length + meetings.length + events.length + videos.length };
 }

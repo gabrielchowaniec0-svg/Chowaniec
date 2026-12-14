@@ -1525,6 +1525,7 @@
         const n = state.current;
         if (!n) return;
         closeMenus();
+        if (action === 'send-chat') { closeMenus(); return openSendToChat(); }
         if (action === 'copy-link') {
             if (!n.id) { toast('Save the note first', 'error'); return; }
             const ok = await copyText(`${window.location.origin}/notes/?id=${encodeURIComponent(n.id)}`);
@@ -1753,6 +1754,35 @@
                 aiButton('ai-discard', 'Discard', 'x', false);
         }
         icons();
+    }
+
+    // --- SEND TO A CHAT: posts the note's link (the chat shows it as a card) with an optional message ---
+    async function openSendToChat() {
+        const n = state.current;
+        if (!n) return;
+        if (!n.id || state.dirty) await saveNow({ force: true });
+        if (!n.id) return toast('Save the note first.', 'warn');
+        $('chat-msg').value = '';
+        $('chat-rooms').innerHTML = '<p class="text-sm text-gray-400">Loading chats…</p>';
+        const who = n.shared ? 'Everyone in the family can open it.' : peopleList(n).length ? `Only ${[n.owner, ...peopleList(n)].join(', ')} can open it.` : 'Only you can open it right now; change “Who can see it” to share it.';
+        $('chat-hint').textContent = `The chat shows a card for this note. ${who}`;
+        showModal('chat-modal');
+        try {
+            const data = await api('/.netlify/functions/group?rooms=1');
+            $('chat-rooms').innerHTML = (data.rooms || []).map((r) => `<button type="button" data-room="${escapeHtml(r.id)}" class="w-full text-left px-4 py-3 rounded-2xl border border-gray-100 hover:border-black flex items-center gap-3">
+                <i data-lucide="message-circle" class="w-4 h-4 text-gray-400"></i><span class="flex-1"><span class="block text-sm font-medium text-black">${escapeHtml(r.name)}</span><span class="block text-[11px] text-gray-400">${escapeHtml((r.members || []).join(', '))}</span></span></button>`).join('');
+            icons();
+        } catch (e) { $('chat-rooms').innerHTML = `<p class="text-sm text-red-600">${escapeHtml(e.message)}</p>`; }
+    }
+    async function sendToChat(room, btn) {
+        const n = state.current;
+        btn.disabled = true;
+        const msg = $('chat-msg').value.trim();
+        try {
+            await api('/.netlify/functions/group', { method: 'POST', body: { room, text: `${msg ? msg + '\n' : ''}${location.origin}/notes/?id=${n.id}` } });
+            hideModal('chat-modal');
+            toast('Sent to the chat');
+        } catch (e) { btn.disabled = false; toast(e.message, 'error'); }
     }
 
     // --- EDITOR PACK: selection bar, slash commands, [[note links]], templates ---
@@ -2642,6 +2672,7 @@
         });
 
         $('remind-submit').addEventListener('click', submitRemind);
+        $('chat-rooms').addEventListener('click', (e) => { const b = e.target.closest('[data-room]'); if (b) sendToChat(b.dataset.room, b); });
         $('tpl-list').addEventListener('click', (e) => { const b = e.target.closest('[data-tpl]'); if (b) useTemplate(b.dataset.tpl); });
         $('btn-template').addEventListener('click', () => openTemplates(true));
         $('slash-menu').addEventListener('mousedown', (e) => { e.preventDefault(); const b = e.target.closest('[data-pop]'); if (b) choosePopup(Number(b.dataset.pop)); });
@@ -2785,7 +2816,7 @@
                     $('search').value = '';
                     return renderList();
                 }
-                if (action === 'copy-link' || action === 'copy-markdown' || action === 'download') return shareAction(action);
+                if (action === 'copy-link' || action === 'copy-markdown' || action === 'download' || action === 'send-chat') return shareAction(action);
                 if (action === 'ai-discard') return closeAi();
                 if (action === 'ai-apply-edits') return applyAiEdits();
                 if (action === 'ai-stop') { if (aiTyping) aiTyping.stop = true; return undefined; }
@@ -2895,6 +2926,8 @@
 
         const deepId = new URLSearchParams(window.location.search).get('id');
         if (new URLSearchParams(window.location.search).get('filter') === 'tasks') { state.filter = 'tasks'; loadMyTasks(); }
+        const askQ = new URLSearchParams(window.location.search).get('ask');
+        if (askQ) setTimeout(() => askNotes(askQ.slice(0, 300)), 300);
         // The saved list shows straight away; the network copy replaces it a moment later.
         const savedList = Offline.readList();
         if (savedList) {

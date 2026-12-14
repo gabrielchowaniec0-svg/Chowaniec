@@ -335,6 +335,11 @@
                 <a class="w-more ch-card__action" href="/notes/?filter=tasks">All<span data-ic="chevronRight"></span></a></div>
               <div class="w-body"></div>
             </section>
+            <section class="ch-card ch-enter" id="w-videos" style="--i:2" aria-labelledby="w-videos-h" hidden>
+              <div class="ch-card__head"><span class="ch-card__icon" data-ic="video" style="--c:#db2777"></span><h2 class="ch-card__title" id="w-videos-h">Videos in progress</h2>
+                <a class="w-more ch-card__action" href="/board/">Board<span data-ic="chevronRight"></span></a></div>
+              <div class="w-body"></div>
+            </section>
             <section class="ch-card ch-enter" id="w-today" style="--i:1" aria-labelledby="w-today-h">
               <div class="ch-card__head"><span class="ch-card__icon" data-ic="calendar" style="--c:#ea580c"></span><h2 class="ch-card__title" id="w-today-h">Today &amp; next</h2>
                 <a class="w-more ch-card__action" href="/calendar/">Calendar<span data-ic="chevronRight"></span></a></div>
@@ -778,6 +783,25 @@
         if (stale) drawSoon();
       }
 
+      // Videos in progress: content-board cards being scripted, filmed or edited (yours first, soonest due first).
+      async function loadVideos() {
+        const data = await api('board');
+        const mine = (me() || {}).name;
+        const STEP = { scripted: 'Scripted', filmed: 'Filmed', edited: 'Edited' };
+        const cards = ((data.board && data.board.cards) || []).filter((c) => STEP[c.column])
+          .sort((a, b) => ((b.people || []).includes(mine) - (a.people || []).includes(mine)) || String(a.due || '9').localeCompare(String(b.due || '9')));
+        const card = $('w-videos');
+        if (!cards.length) { card.hidden = true; return; }
+        card.hidden = false;
+        const today = isoDay(new Date());
+        body('w-videos').innerHTML = '<ul class="ch-list">' + cards.slice(0, 3).map((c) => {
+          const late = c.due && c.due < today;
+          const bits = [STEP[c.column], c.due ? (late ? 'overdue' : 'due ' + new Date(`${c.due}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' })) : '', (c.people || []).join(', ')].filter(Boolean);
+          return `<li><a class="ch-row" href="/board/?card=${encodeURIComponent(c.id)}"><span class="ev-bday soon-ic" style="--c:#db2777">${ic('video', 20)}</span>
+            <span class="ch-row__main"><span class="ch-row__title">${esc(c.title)}</span><span class="ch-row__sub"${late ? ' style="color:#dc2626"' : ''}>${esc(bits.join(' · '))}</span></span>${ic('chevronRight', 18, 'ch-row__chev')}</a></li>`;
+        }).join('') + '</ul>';
+      }
+
       // My tasks: open checklist items from notes that are mine (just my to-dos, from every note).
       async function loadTasks() {
         const data = await api('notes?mytasks=1');
@@ -997,7 +1021,7 @@
       });
 
       // Masonry: cards keep their order and each goes into the shortest column (1 on phones, 2 or 3 on wider screens).
-      const CARD_IDS = ['w-soon', 'w-tasks', 'w-today', 'w-chats', 'w-xp', 'w-games', 'w-weather'];
+      const CARD_IDS = ['w-soon', 'w-tasks', 'w-videos', 'w-today', 'w-chats', 'w-xp', 'w-games', 'w-weather'];
       let layoutKey = '';
       function layoutWidgets() {
         const box = $('widgets');
@@ -1028,6 +1052,7 @@
         const done = (p, fail) => p.catch(fail).finally(relayout);
         done(loadSoon(), () => { $('w-soon').hidden = true; });
         done(loadTasks(), () => { $('w-tasks').hidden = true; });
+        done(loadVideos(), () => { $('w-videos').hidden = true; });
         done(loadToday(), () => { $('w-today').hidden = true; });
         done(loadChats(), () => { $('w-chats').hidden = true; });
         done(loadGames(), () => { body('w-games').innerHTML = `<a class="ch-btn ch-btn--primary ch-btn--block" href="/games/">${ic('play', 18)}Play</a>`; });
