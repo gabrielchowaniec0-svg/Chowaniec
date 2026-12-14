@@ -200,6 +200,7 @@
     { label: 'Group chat', href: '/group/', icon: 'users', c: '#0d9488' },
     { label: 'Notes', href: '/notes/', icon: 'notes', c: '#d97706' },
     { label: 'Lists', href: '/lists/', icon: 'lists', c: '#16a34a' },
+    { label: 'Content board', href: '/board/', icon: 'video', c: '#9333ea' },
     { label: 'Note Uploader', href: '/uploader/', icon: 'fileText', c: '#0f766e', unread: '/.netlify/functions/uploads?unread=1' },
     { label: 'Meet', href: '/meet/', icon: 'video', c: '#0284c7' },
     { label: 'Watch party', href: '/watch/', icon: 'tv', c: '#e11d48' },
