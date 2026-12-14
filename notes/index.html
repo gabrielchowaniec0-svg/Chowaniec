@@ -175,6 +175,7 @@
             body.printing .dg-box-wrap, body.printing table, body.printing pre { break-inside: avoid; }
             body.printing .lv-bar, body.printing .ag-ctl { display: none !important; }
         }
+        .note-link, .lv .lv-notelink { color: #4f46e5; text-decoration: underline; text-decoration-color: #c7d2fe; text-underline-offset: 3px; cursor: pointer; font-weight: 500; }
         .md-preview { font-size: 15px; line-height: 1.7; color: var(--text-2); overflow-wrap: anywhere; }
         .md-preview > *:first-child { margin-top: 0; }
         .md-preview > *:last-child { margin-bottom: 0; }
@@ -222,6 +223,7 @@
                 <a class="ch-iconbtn" href="/" aria-label="Back to home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6"/></svg></a>
                 <span class="ch-header__small" aria-hidden="true">Notes</span>
                 <div class="ch-header__actions"><div id="user-chip" class="hidden items-center gap-2 min-w-0 text-[11px] font-mono text-gray-500 bg-gray-50 border border-gray-100 rounded-full pl-1.5 pr-3 py-1.5"></div>
+                    <button id="btn-template" type="button" title="New from a template" aria-label="New from a template" class="ch-btn ch-btn--secondary ch-btn--sm"><i data-lucide="layout-template" class="w-4 h-4"></i></button>
                     <button id="btn-new" type="button" class="ch-btn ch-btn--primary ch-btn--sm"><i data-lucide="plus" class="w-4 h-4"></i> New note</button></div>
             </div>
             <h1 class="ch-header__title">Notes</h1>
@@ -339,6 +341,9 @@
                                     <button type="button" role="menuitem" data-ai="diagram" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
                                         <i data-lucide="layout-grid" class="w-4 h-4 text-gray-400"></i> Make a diagram&hellip;
                                     </button>
+                                    <button type="button" role="menuitem" data-ai="shots" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
+                                        <i data-lucide="camera" class="w-4 h-4 text-gray-400"></i> Make a shot list
+                                    </button>
                                     <button type="button" role="menuitem" data-ai="review" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black">
                                         <i data-lucide="shield-check" class="w-4 h-4 text-gray-400"></i> Check before sharing
                                     </button>
@@ -421,6 +426,7 @@
                                     <div id="preview-box" class="md-preview border border-gray-100 rounded-2xl px-5 py-5 sm:px-6 min-h-[300px] bg-white"></div>
                                 </div>
                             </div>
+                            <div id="backlinks" class="hidden"></div>
                         </div>
                     </div>
                 </section>
@@ -437,6 +443,29 @@
     <div id="ai-typing" role="status" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 sm:bottom-8 z-[65] items-center gap-3 bg-black text-white rounded-full pl-4 pr-1.5 py-1.5 shadow-xl text-xs font-medium">
         <span class="ai-dot"></span>AI is typing&hellip;
         <button type="button" data-action="ai-stop" class="min-h-[36px] px-3 rounded-full bg-white/15 hover:bg-white/25">Finish now</button>
+    </div>
+
+    <!-- Templates -->
+    <div id="tpl-modal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-gray-100 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-start gap-4">
+                <div><span class="text-[10px] font-mono uppercase tracking-widest text-gray-400 block">Start from</span><h3 class="text-xl font-serif text-black">Templates</h3></div>
+                <button type="button" data-close="tpl-modal" title="Close" class="w-10 h-10 -mr-2 -mt-2 flex items-center justify-center text-gray-400 hover:text-black"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="tpl-list" class="grid sm:grid-cols-2 gap-2"></div>
+        </div>
+    </div>
+
+    <!-- Slash / [[ menu and the selection bar -->
+    <div id="slash-menu" role="listbox" class="hidden fixed z-[70] w-64 bg-white rounded-2xl border border-gray-100 shadow-xl p-1.5 max-h-[50vh] overflow-y-auto"></div>
+    <div id="sel-bar" class="hidden fixed z-[70] bg-black text-white rounded-full shadow-xl p-1 flex items-center gap-0.5 text-xs font-medium">
+        <button type="button" data-sel="rewrite" class="min-h-[36px] px-3 rounded-full hover:bg-white/15 flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i>Rewrite</button>
+        <button type="button" data-sel="shorten" class="min-h-[36px] px-3 rounded-full hover:bg-white/15">Shorten</button>
+        <button type="button" data-sel="fix" class="min-h-[36px] px-3 rounded-full hover:bg-white/15">Fix</button>
+        <button type="button" data-sel="polish" class="min-h-[36px] px-3 rounded-full hover:bg-white/15">Polish</button>
+        <button type="button" data-sel="checklist" class="min-h-[36px] px-3 rounded-full hover:bg-white/15 hidden sm:inline-flex items-center">Checklist</button>
+        <button type="button" data-sel="comment" title="Comment" aria-label="Comment" class="min-h-[36px] min-w-[36px] rounded-full hover:bg-white/15 flex items-center justify-center"><i data-lucide="message-square-plus" class="w-4 h-4"></i></button>
+        <button type="button" data-sel="ask" title="Ask AI about this" aria-label="Ask AI about this" class="min-h-[36px] min-w-[36px] rounded-full hover:bg-white/15 flex items-center justify-center"><i data-lucide="message-square" class="w-4 h-4"></i></button>
     </div>
 
     <!-- Version history -->

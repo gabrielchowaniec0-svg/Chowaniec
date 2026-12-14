@@ -8,6 +8,7 @@
 //   GET    ?versions=<id> -> { versions: [{ key, at, by, via, title, chars }] }   ?version=<id>&key=<key> -> { version }
 //   GET    ?comments=<id> -> { comments }   POST { action:'comment', id, text, anchor }   PUT { action:'comment-resolve'|'comment-delete', id, commentId, resolved? }
 //   PUT    { id, approve: true|false }  approve (locks editing) / remove approval — owner or host
+//   GET    ?backlinks=<id> -> { notes: [{ id, title }] }  notes that link here with [[Title]]
 //   GET    /.netlify/functions/notes?mytasks=1   -> { items: [{ noteId, noteTitle, index, text, due }] }  (open tasks that are mine)
 //   GET    /.netlify/functions/notes?upcoming=1  -> { zone, items: [{ kind, at, label, noteId, noteTitle }] }  (home "Coming up")
 // Reminders (⏰ lines) and countdowns inside notes are kept up to date on every save (../lib/note-reminders.mjs).
@@ -56,6 +57,15 @@ export default async (req) => {
       if (url.searchParams.get('comments')) return json(200, { comments: await listComments(vid) });
       const v = await getVersion(vid, url.searchParams.get('key') || '');
       return v ? json(200, { version: v }) : json(404, { error: 'That version is gone.' });
+    }
+    const bl = url.searchParams.get('backlinks');
+    if (bl) {
+      if (!ID_PATTERN.test(bl)) return json(400, { error: 'Invalid note.' });
+      const found = await readNote(bl);
+      if (!found || !canView(user, found.note)) return json(404, { error: 'Note not found.' });
+      const needle = `[[${String(found.note.title || '').trim().toLowerCase()}]]`;
+      const notes = needle.length > 4 ? (await listVisible(user)).filter((n) => n.id !== bl && String(n.markdown || '').toLowerCase().includes(needle)) : [];
+      return json(200, { notes: notes.slice(0, 20).map((n) => ({ id: n.id, title: n.title })) });
     }
     if (url.searchParams.get('mytasks')) {
       return json(200, { zone: familyTimeZone(), items: await tasksFor(user) });

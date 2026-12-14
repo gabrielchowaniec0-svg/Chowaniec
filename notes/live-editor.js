@@ -18,7 +18,7 @@
 
   // ---------- Inline styling (every source character stays as text, so caret maths is exact) ----------
   const mk = (s) => `<span class="mk">${esc(s)}</span>`;
-  const INLINE = /(`+)([^`]+?)\1|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~(?=\S)([\s\S]+?)~~|\*(?=[^\s*])([^*]+?)\*|(^|[^\p{L}\p{N}_])_(?=[^\s_])([^_]+?)_(?![\p{L}\p{N}])|\[([^\]\n]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<)]+)|(⏰\s*\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2})|(^|[^\p{L}\p{N}_@])(@[\p{L}][\p{L}\p{N}_-]*)/u;
+  const INLINE = /(`+)([^`]+?)\1|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|~~(?=\S)([\s\S]+?)~~|\*(?=[^\s*])([^*]+?)\*|(^|[^\p{L}\p{N}_])_(?=[^\s_])([^_]+?)_(?![\p{L}\p{N}])|\[([^\]\n]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<)]+)|(⏰\s*\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2})|\[\[([^\]\n]{1,120})\]\]|(^|[^\p{L}\p{N}_@])(@[\p{L}][\p{L}\p{N}_-]*)/u;
 
   // "⏰ 2026-12-19 08:00" -> "Reminder: Sat, Dec 19, 8:00 AM" (shown when you hover or long-press it).
   function whenTitle(token) {
@@ -44,7 +44,8 @@
       else if (m[9] != null) out += mk('[') + `<a class="lv-a" data-href="${esc(m[10])}">${inline(m[9])}</a>` + mk('](' + m[10] + ')');
       else if (m[11] != null) out += `<a class="lv-a" data-href="${esc(m[11])}">${esc(m[11])}</a>`;
       else if (m[12] != null) out += `<span class="lv-when" data-label="${esc(whenTitle(m[12]))}" title="Tap to change the reminder">${esc(m[12])}</span>`;
-      else if (m[14] != null) out += esc(m[13]) + `<span class="lv-at">${esc(m[14])}</span>`;
+      else if (m[13] != null) out += mk('[[') + `<span class="lv-notelink" data-title="${esc(m[13])}">${esc(m[13])}</span>` + mk(']]');
+      else if (m[15] != null) out += esc(m[14]) + `<span class="lv-at">${esc(m[15])}</span>`;
       rest = rest.slice(m.index + m[0].length);
     }
     return out;
@@ -199,6 +200,7 @@
         (editable() ? `<div class="lv-bar" contenteditable="false">
           <button type="button" data-t="row">+ Row</button><button type="button" data-t="col">+ Column</button>
           <button type="button" data-t="delrow">− Row</button><button type="button" data-t="delcol">− Column</button>
+          <button type="button" data-t="sort">Sort</button><button type="button" data-t="total">Totals</button><button type="button" data-t="aifill">AI fill</button>
           <button type="button" data-t="remove" class="lv-danger">Delete table</button></div>` : '');
     }
     function buildBlock(it, text) {
@@ -462,6 +464,31 @@
       else if (op === 'col') { c += 1; t.header.splice(c, 0, ''); t.aligns.splice(c, 0, '---'); t.rows.forEach((row) => row.splice(c, 0, '')); }
       else if (op === 'delrow') { if (r === 0 || !t.rows.length) return; t.rows.splice(r - 1, 1); r = Math.min(r, t.rows.length); }
       else if (op === 'delcol') { if (n <= 1) return; t.header.splice(c, 1); t.aligns.splice(c, 1); t.rows.forEach((row) => row.splice(c, 1)); c = Math.min(c, n - 2); }
+      else if (op === 'sort' || op === 'total') {
+        const isTotal = (row) => /^\**\s*totals?\s*\**$/i.test(String(row[0] || ''));
+        const body = t.rows.filter((row) => !isTotal(row));
+        const numOf = (v) => { const m = String(v).replace(/[,\s$€£zł%]/gi, '').match(/^-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+        if (op === 'sort') {
+          const dir = blk._lvSortCol === c && blk._lvSortDir === 1 ? -1 : 1;
+          blk._lvSortCol = c; blk._lvSortDir = dir;
+          body.sort((a, b) => {
+            const x = numOf(a[c]), y = numOf(b[c]);
+            if (x != null && y != null) return (x - y) * dir;
+            return String(a[c]).localeCompare(String(b[c]), undefined, { numeric: true, sensitivity: 'base' }) * dir;
+          });
+        }
+        const sums = t.header.map((_, i) => {
+          if (i === 0) return '**Total**';
+          const vals = body.map((row) => numOf(row[i])).filter((v) => v != null);
+          return vals.length && vals.length >= body.filter((row) => String(row[i]).trim()).length ? String(Math.round(vals.reduce((a, b) => a + b, 0) * 100) / 100) : '';
+        });
+        const hadTotal = t.rows.some(isTotal);
+        t.rows = body.concat(op === 'total' || hadTotal ? [sums] : []);
+        r = Math.min(r, t.rows.length);
+      } else if (op === 'aifill') {
+        if (onBlockAction) onBlockAction('aifill', { start: childStart(blk), end: childStart(blk) + blk._lvSrc.length, text: blk._lvSrc, column: t.header[c] || '' });
+        return;
+      }
       const start = childStart(blk);
       setBlockText(blk, tableText(t), true);
       const fresh = [...el.childNodes].find((x) => x._lvSrc != null && childStart(x) === start);
@@ -676,7 +703,7 @@
       if (link && (e.ctrlKey || e.metaKey)) { e.preventDefault(); window.open(link.dataset.href, '_blank', 'noopener'); return; }
       const dblk = e.target.closest('.lv-dblk');
       if (dblk) {
-        if (e.target.closest('a, .dg-interactive button')) return;
+        if (e.target.closest('a, .dg-interactive button, .dg-drag')) return;
         e.preventDefault();
         el.querySelectorAll('.lv-sel').forEach((x) => { if (x !== dblk) x.classList.remove('lv-sel'); });
         dblk.classList.toggle('lv-sel');
@@ -689,6 +716,13 @@
         if (last && last._lvSrc != null && e.clientY > last.getBoundingClientRect().bottom) { e.preventDefault(); edit(src.length, src.length, '\n'); }
         else if (first && first._lvSrc != null && e.clientY < first.getBoundingClientRect().top) { e.preventDefault(); edit(0, 0, '\n', 0); }
       }
+    });
+    // A seat chart or layout was edited by dragging: write its new JSON back into the note (one undo step).
+    el.addEventListener('dg-change', (e) => {
+      const blk = blockOf(e.target);
+      if (!blk || !editable()) return;
+      const lines = blk._lvSrc.split('\n');
+      setBlockText(blk, [lines[0], JSON.stringify(e.detail.spec), lines[lines.length - 1]].join('\n'), true);
     });
     el.addEventListener('focusin', (e) => { const cell = e.target.closest && e.target.closest('[data-r]'); if (cell) { const b = blockOf(cell); if (b) b._lvLastCell = cell; } });
 

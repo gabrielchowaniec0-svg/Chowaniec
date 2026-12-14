@@ -122,7 +122,31 @@
         const fmt = new Intl.DateTimeFormat(undefined, { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d).replace(/, (\d+:)/, ' · $1');
         return at < Date.now() ? fmt : fmt;
     }
+    // [[Note title]] -> a link that opens that note.
+    function decorateNoteLinks(el) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.nodeValue.includes('[[') && !t.parentElement.closest('pre, code, a') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach((t) => {
+            const parts = t.nodeValue.split(/(\[\[[^\]\n]{1,120}\]\])/);
+            if (parts.length < 2) return;
+            const frag = document.createDocumentFragment();
+            parts.forEach((p) => {
+                const m = p.match(/^\[\[(.+)\]\]$/);
+                if (!m) { if (p) frag.appendChild(document.createTextNode(p)); return; }
+                const a = document.createElement('a');
+                a.href = '#';
+                a.className = 'note-link';
+                a.dataset.title = m[1];
+                a.textContent = m[1];
+                frag.appendChild(a);
+            });
+            t.parentNode.replaceChild(frag, t);
+        });
+    }
+
     function decorateReminders(el) {
+        decorateNoteLinks(el);
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
             acceptNode: (t) => (/⏰|@/.test(t.nodeValue) && !t.parentElement.closest('pre, code, a, .when-chip, .at-chip') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
         });
@@ -779,6 +803,7 @@
                 onBlockAction: (what, blk) => {
                     if (what === 'ai') return openAsk('ask', blk);
                     if (what === 'remind') return openRemind(blk);
+                    if (what === 'aifill') return runAi('ask', `Fill in the empty cells${blk.column ? ` in the “${blk.column}” column` : ''} of the table I am pointing at, using this note and the family's other notes (search them). Replace the whole table with propose_edits (action "replace", find "@target"). Keep every filled cell as it is; leave a cell empty if the notes don't say.`, { text: blk.text });
                     if (what === 'raw') {
                         try { localStorage.setItem(RAW_KEY, '1'); } catch (e) { /* storage blocked */ }
                         applyRaw();
@@ -1055,6 +1080,7 @@
             if (!waiting) Offline.saveNote(data.note, data.etag);
             setUrlId(data.note.id);
             state.comments = [];
+            loadBacklinks();
             loadComments().then(() => {
                 if (new URLSearchParams(window.location.search).get('comments') && state.current && state.current.id === data.note.id) openComments();
             });
@@ -1727,6 +1753,215 @@
                 aiButton('ai-discard', 'Discard', 'x', false);
         }
         icons();
+    }
+
+    // --- EDITOR PACK: selection bar, slash commands, [[note links]], templates ---
+    const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const inDays = (n) => isoDate(new Date(Date.now() + n * 86400000));
+
+    const TEMPLATES = [
+        { id: 'video', name: 'Video plan', icon: 'clapperboard', md: () => `# Video: \n\n**Channel:** The Chowaniec Family\n**Filming day:** ${inDays(7)}\n**Who's in it:** \n\n## Idea\n\n\n## Script\n\n1. Intro\n2. \n3. Outro\n\n## Shot list\n\n| # | Shot | Who | Where | Props | Minutes |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Intro | | | | 5 |\n| 2 | | | | | 5 |\n\n## To do\n\n- [ ] Write the script\n- [ ] Get props\n- [ ] Film\n- [ ] Edit\n- [ ] Post\n` },
+        { id: 'shots', name: 'Shot list', icon: 'camera', md: () => `## Shot list\n\n| # | Shot | Who | Where | Props | Minutes |\n| --- | --- | --- | --- | --- | --- |\n| 1 | | | | | 5 |\n| 2 | | | | | 5 |\n| 3 | | | | | 5 |\n\n## Props to pack\n\n- [ ] \n` },
+        { id: 'meeting', name: 'Meeting agenda', icon: 'users', md: () => `# Meeting: \n\n**When:** ${inDays(1)}\n\n\`\`\`agenda\n{"title":"Agenda","items":[{"label":"Updates","minutes":5},{"label":"Main topic","minutes":10},{"label":"Who does what","minutes":5}]}\n\`\`\`\n\n## Notes\n\n\n## Decisions\n\n- \n\n## To-dos\n\n- [ ] @\n` },
+        { id: 'trip', name: 'Trip day', icon: 'plane', md: () => `# Trip day: \n\n\`\`\`countdown\n{"title":"Trip","events":[{"label":"Leave home","at":"${inDays(3)} 08:00"},{"label":"Takeoff","at":"${inDays(3)} 11:00"}]}\n\`\`\`\n\n## Schedule\n\n| Time | What | Where |\n| --- | --- | --- |\n| 08:00 | Leave home | |\n\n## Packing\n\n- [ ] Passports\n- [ ] Chargers\n- [ ] Snacks\n\n## Reminders\n\n- [ ] @family Check in for the flight ⏰ ${inDays(2)} 08:00\n` },
+        { id: 'ambassador', name: 'Ambassador profile', icon: 'award', md: () => `# Ambassador: \n\n**Platform:** \n**Joined:** ${inDays(0)}\n\n## This month\n\n- [ ] Post 2 videos\n- [ ] Share the family channel once\n\n## Ideas\n\n- \n\n## Notes\n\n` },
+        { id: 'packing', name: 'Packing list', icon: 'luggage', md: () => `# Packing list\n\n## Everyone\n\n- [ ] Passports\n- [ ] Chargers\n- [ ] Headphones\n\n## Clothes\n\n- [ ] \n\n## Snacks\n\n- [ ] \n` }
+    ];
+
+    // Inserts Markdown at the caret (on its own lines when it's a block), or fills an empty note. "¦" marks where the caret goes.
+    function insertSnippet(snippet, from, to) {
+        const ta = $('note-body');
+        const text = ta.value;
+        let start = from, end = to;
+        if (start == null) {
+            const c = live && !isRaw() ? live.caret() : { start: ta.selectionStart, end: ta.selectionEnd };
+            start = c ? c.start : text.length; end = c ? c.end : text.length;
+        }
+        let out = snippet;
+        const block = /\n/.test(snippet) || /^(#|\||```|>|-{3})/.test(snippet);
+        if (block) {
+            const before = text.slice(0, start), after = text.slice(end);
+            if (before && !before.endsWith('\n')) out = '\n' + out;
+            if (before && !/\n\n$/.test(before + (out.startsWith('\n') ? '\n' : '')) && /^(#|\||```)/.test(snippet)) out = '\n' + out;
+            if (after && !after.startsWith('\n')) out += '\n';
+        }
+        let caretAt = out.indexOf('¦');
+        out = out.replace('¦', '');
+        if (live && !isRaw()) live.remember();
+        ta.setRangeText(out, start, end, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        const pos = start + (caretAt >= 0 ? caretAt : out.length);
+        if (live && !isRaw()) live.focusAt(pos);
+        else { ta.focus(); ta.setSelectionRange(pos, pos); }
+        markDirty();
+        renderPreview();
+    }
+
+    function openTemplates(asNewNote) {
+        closeMenus();
+        state.tplNew = asNewNote === true;
+        $('tpl-list').innerHTML = TEMPLATES.map((t) => `<button type="button" data-tpl="${t.id}" class="text-left p-4 rounded-2xl border border-gray-100 hover:border-black flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center shrink-0"><i data-lucide="${t.icon}" class="w-5 h-5"></i></span><span class="text-sm font-medium text-black">${escapeHtml(t.name)}</span></button>`).join('');
+        showModal('tpl-modal');
+        icons();
+    }
+    async function useTemplate(id) {
+        const t = TEMPLATES.find((x) => x.id === id);
+        hideModal('tpl-modal');
+        if (!t) return;
+        if (state.tplNew || !state.current || !canEdit(state.current)) {
+            await newNote();
+            if (!state.current) return;
+        }
+        const md = t.md();
+        if (!$('note-body').value.trim()) {
+            const title = (md.match(/^# (.*)$/m) || [])[1];
+            if (title && !$('note-title').value.trim()) { $('note-title').value = title.replace(/:\s*$/, '') || t.name; $('note-title').dispatchEvent(new Event('input', { bubbles: true })); }
+        }
+        insertSnippet(md);
+    }
+
+    // Slash commands: type "/" at the start of a line (or after a space) for a quick menu.
+    const SLASH = [
+        { id: 'h', name: 'Heading', icon: 'heading', run: () => '## ¦' },
+        { id: 'check', name: 'Checklist', icon: 'list-checks', run: () => '- [ ] ¦' },
+        { id: 'bullet', name: 'Bullet list', icon: 'list', run: () => '- ¦' },
+        { id: 'num', name: 'Numbered list', icon: 'list-ordered', run: () => '1. ¦' },
+        { id: 'table', name: 'Table', icon: 'table', run: () => '| Column | Column |\n| --- | --- |\n| ¦ |  |' },
+        { id: 'remind', name: 'Reminder', icon: 'alarm-clock', run: () => { openRemind(); return null; } },
+        { id: 'countdown', name: 'Countdown', icon: 'timer', run: () => `\`\`\`countdown\n{"title":"¦Countdown","events":[{"label":"Big day","at":"${inDays(7)} 09:00"}]}\n\`\`\`` },
+        { id: 'agenda', name: 'Agenda timer', icon: 'list-todo', run: () => '```agenda\n{"title":"Agenda","items":[{"label":"Updates","minutes":5},{"label":"Main topic","minutes":10}]}\n```' },
+        { id: 'chart', name: 'Chart', icon: 'chart-column', run: () => '```diagram\n{"type":"chart","kind":"bar","title":"Chart","labels":["A","B","C"],"series":[{"name":"Count","values":[3,5,2]}]}\n```' },
+        { id: 'seats', name: 'Seat chart', icon: 'armchair', run: () => '```diagram\n{"type":"seats","title":"Seats","columns":["A","B","C","","D","E","F"],"rows":{"from":1,"to":4},"seats":{}}\n```' },
+        { id: 'layout', name: 'Placement layout', icon: 'layout-grid', run: () => '```diagram\n{"type":"layout","title":"Layout","width":10,"height":6,"top":"Back","bottom":"Front","items":[{"label":"Person","x":5,"y":3,"shape":"circle"}]}\n```' },
+        { id: 'diagram', name: 'Diagram with AI…', icon: 'sparkles', run: () => { openAsk('diagram'); return null; } },
+        { id: 'shots', name: 'Shot list', icon: 'camera', run: () => TEMPLATES[1].md().replace('| 1 | |', '| 1 | ¦|') },
+        { id: 'link', name: 'Link to a note', icon: 'link-2', run: () => '[[¦' },
+        { id: 'template', name: 'Template…', icon: 'layout-template', run: () => { openTemplates(); return null; } },
+        { id: 'quote', name: 'Quote', icon: 'quote', run: () => '> ¦' },
+        { id: 'divider', name: 'Divider', icon: 'minus', run: () => '---\n¦' },
+        { id: 'code', name: 'Code block', icon: 'code', run: () => '```\n¦\n```' },
+        { id: 'ask', name: 'Ask AI…', icon: 'message-square', run: () => { openAsk('ask'); return null; } }
+    ];
+    const pop = { kind: null, start: 0, query: '', items: [], index: 0 };
+
+    function popupTrigger() {
+        if (!live || isRaw() || !state.current || !canEdit(state.current) || aiTyping) return closePopup();
+        const c = live.caret();
+        if (!c || c.start !== c.end) return closePopup();
+        const text = $('note-body').value;
+        const ls = text.lastIndexOf('\n', c.start - 1) + 1;
+        const before = text.slice(ls, c.start);
+        let m = before.match(/(?:^|\s)\/([\w-]{0,20})$/);
+        if (m) return openPopup('slash', c.start - m[1].length - 1, m[1]);
+        m = before.match(/\[\[([^\]\n]{0,40})$/);
+        if (m) return openPopup('link', c.start - m[1].length - 2, m[1]);
+        closePopup();
+    }
+    function openPopup(kind, start, query) {
+        pop.kind = kind; pop.start = start; pop.query = query;
+        const q = query.toLowerCase();
+        if (kind === 'slash') pop.items = SLASH.filter((s) => !q || s.name.toLowerCase().includes(q) || s.id.startsWith(q)).slice(0, 8);
+        else pop.items = state.notes.filter((n) => n.id !== (state.current && state.current.id) && (!q || String(n.title).toLowerCase().includes(q))).slice(0, 7)
+            .map((n) => ({ id: n.id, name: n.title || 'Untitled note', icon: 'file-text' }));
+        if (!pop.items.length) return closePopup();
+        pop.index = Math.min(pop.index, pop.items.length - 1);
+        const menu = $('slash-menu');
+        menu.innerHTML = `<p class="px-3 pt-2 pb-1 text-[10px] font-mono uppercase tracking-widest text-gray-400">${kind === 'slash' ? 'Insert' : 'Link to a note'}</p>` +
+            pop.items.map((it, i) => `<button type="button" data-pop="${i}" class="w-full min-h-[40px] px-3 rounded-xl flex items-center gap-3 text-sm text-left ${i === pop.index ? 'bg-gray-100 text-black' : 'text-gray-700'}"><i data-lucide="${it.icon}" class="w-4 h-4 text-gray-400 shrink-0"></i><span class="truncate">${escapeHtml(it.name)}</span></button>`).join('');
+        const r = live.rectAt(pop.start);
+        menu.classList.remove('hidden');
+        const h = menu.offsetHeight, w = menu.offsetWidth;
+        let top = r.top + (r.height || 22) + 6;
+        if (top + h > window.innerHeight - 90) top = Math.max(8, r.top - h - 6);
+        menu.style.top = top + 'px';
+        menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+        icons();
+    }
+    function closePopup() {
+        if (!pop.kind) return;
+        pop.kind = null; pop.index = 0;
+        $('slash-menu').classList.add('hidden');
+    }
+    function choosePopup(i) {
+        const it = pop.items[i];
+        if (!it) return;
+        const kind = pop.kind;
+        const c = live.caret();
+        const end = c ? c.end : pop.start;
+        closePopup();
+        if (kind === 'link') return insertSnippet(`[[${it.name}]]¦`, pop.start, end);
+        const ta = $('note-body');
+        const snippet = it.run();
+        if (snippet == null) {
+            // The command opened something else: just remove the "/word".
+            ta.setRangeText('', pop.start, end, 'end');
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            markDirty();
+            return;
+        }
+        insertSnippet(snippet, pop.start, end);
+        if (it.id === 'link') setTimeout(popupTrigger, 30);
+    }
+
+    // Selection bar: select text in the editor for quick AI actions (they come back as changes to approve).
+    const SEL_ACTIONS = {
+        rewrite: 'Rewrite the part I am pointing at so it reads better. Keep the meaning, the facts and the Markdown style.',
+        shorten: 'Make the part I am pointing at about half as long, keeping every key fact.',
+        fix: 'Fix spelling, grammar and punctuation in the part I am pointing at. Change nothing else.',
+        polish: 'Translate the part I am pointing at into Polish. Keep names, @mentions, ⏰ times and Markdown as they are.',
+        checklist: 'Turn the part I am pointing at into a Markdown checklist ("- [ ] " items), one item per task. Add @Name to an item when the text says who does it.'
+    };
+    let selTimer = 0;
+    function updateSelBar() {
+        clearTimeout(selTimer);
+        selTimer = setTimeout(() => {
+            const bar = $('sel-bar');
+            const ok = live && !isRaw() && state.current && canEdit(state.current) && !aiTyping && document.activeElement === live.el;
+            const c = ok ? live.caret() : null;
+            const text = c ? $('note-body').value.slice(c.start, c.end) : '';
+            if (!c || text.trim().length < 2) { bar.classList.add('hidden'); return; }
+            state.selTarget = text;
+            const sel = window.getSelection();
+            if (!sel.rangeCount) return;
+            const r = sel.getRangeAt(0).getBoundingClientRect();
+            bar.classList.remove('hidden');
+            const coarse = matchMedia('(pointer: coarse)').matches;
+            let top = coarse ? r.bottom + 10 : r.top - bar.offsetHeight - 8;
+            if (top < 8) top = r.bottom + 10;
+            if (top + bar.offsetHeight > window.innerHeight - 80) top = Math.max(8, r.top - bar.offsetHeight - 8);
+            bar.style.top = top + 'px';
+            bar.style.left = Math.max(8, Math.min(window.innerWidth - bar.offsetWidth - 8, r.left + r.width / 2 - bar.offsetWidth / 2)) + 'px';
+        }, 180);
+    }
+    function selAction(what) {
+        const target = state.selTarget;
+        $('sel-bar').classList.add('hidden');
+        if (!target || !state.current) return;
+        if (what === 'comment') { state.commentAnchor = target.slice(0, 300); renderComments(); showModal('comments-modal'); loadComments(); return; }
+        if (what === 'ask') return openAsk('ask', { text: target });
+        runAi('ask', `${SEL_ACTIONS[what]} Use propose_edits with action "replace" and find "@target".`, { text: target });
+    }
+
+    // [[Note links]]: open the note by title.
+    function openNoteByTitle(title) {
+        const t = String(title || '').trim().toLowerCase();
+        const n = state.notes.find((x) => String(x.title).trim().toLowerCase() === t) || state.notes.find((x) => String(x.title).toLowerCase().includes(t));
+        if (n) openNote(n.id);
+        else toast(`No note called “${title}” yet.`, 'warn');
+    }
+    async function loadBacklinks() {
+        const n = state.current;
+        const box = $('backlinks');
+        if (!n || !n.id) { box.classList.add('hidden'); return; }
+        try {
+            const data = await api(`${API}?backlinks=${encodeURIComponent(n.id)}`);
+            if (state.current !== n) return;
+            const list = data.notes || [];
+            box.classList.toggle('hidden', !list.length);
+            box.innerHTML = list.length ? `<p class="text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2">Mentioned in</p><div class="flex flex-wrap gap-2">${list.map((x) => `<button type="button" data-open-note="${escapeHtml(x.id)}" class="min-h-[36px] px-3 rounded-full border border-gray-200 hover:border-black text-xs text-gray-700 flex items-center gap-1.5"><i data-lucide="file-text" class="w-3.5 h-3.5 text-gray-400"></i>${escapeHtml(x.title)}</button>`).join('')}</div>` : '';
+            icons();
+        } catch (e) { box.classList.add('hidden'); }
     }
 
     // --- REVISIONS: comments, version history, approval, presenter view, print ---
@@ -2407,6 +2642,30 @@
         });
 
         $('remind-submit').addEventListener('click', submitRemind);
+        $('tpl-list').addEventListener('click', (e) => { const b = e.target.closest('[data-tpl]'); if (b) useTemplate(b.dataset.tpl); });
+        $('btn-template').addEventListener('click', () => openTemplates(true));
+        $('slash-menu').addEventListener('mousedown', (e) => { e.preventDefault(); const b = e.target.closest('[data-pop]'); if (b) choosePopup(Number(b.dataset.pop)); });
+        $('sel-bar').addEventListener('mousedown', (e) => { e.preventDefault(); const b = e.target.closest('[data-sel]'); if (b) selAction(b.dataset.sel); });
+        $('backlinks').addEventListener('click', (e) => { const b = e.target.closest('[data-open-note]'); if (b) openNote(b.dataset.openNote); });
+        if (live) {
+            live.el.addEventListener('input', () => setTimeout(popupTrigger, 0));
+            live.el.addEventListener('blur', () => setTimeout(() => { closePopup(); if (!document.activeElement || !document.activeElement.closest('#sel-bar')) $('sel-bar').classList.add('hidden'); }, 150));
+            // Tap a [[note link]] to open that note.
+            live.el.addEventListener('mousedown', (e) => {
+                const a = e.target.closest('.lv-notelink');
+                if (!a) return;
+                e.preventDefault();
+                openNoteByTitle(a.dataset.title);
+            });
+        }
+        document.addEventListener('selectionchange', updateSelBar);
+        document.addEventListener('keydown', (e) => {
+            if (!pop.kind) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); pop.index = (pop.index + (e.key === 'ArrowDown' ? 1 : -1) + pop.items.length) % pop.items.length; openPopup(pop.kind, pop.start, pop.query); }
+            else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); choosePopup(pop.index); }
+            else if (e.key === 'Escape') { e.preventDefault(); closePopup(); }
+        }, true);
+        $('preview-box').addEventListener('click', (e) => { const a = e.target.closest('.note-link'); if (a) { e.preventDefault(); openNoteByTitle(a.dataset.title); } });
         $('pick-list').addEventListener('click', (e) => {
             const b = e.target.closest('[data-pick]');
             if (!b) return;
@@ -2488,6 +2747,7 @@
             if (!item) return;
             if (item.dataset.ai === 'ask' || item.dataset.ai === 'diagram') openAsk(item.dataset.ai);
             else if (item.dataset.ai === 'feedback') openFeedbackPicker();
+            else if (item.dataset.ai === 'shots') { closeMenus(); runAi('ask', 'Turn the plan in this note into a shot list. Add it with propose_edits right after the plan (or at the end): a "## Shot list" table with columns # | Shot | Who | Where | Props | Minutes (guess sensible minutes), a final **Total** row adding up the minutes, then a "## Props to pack" checklist with every prop from the table. Use only what the note says; leave unknown cells empty.'); }
             else if (item.dataset.ai === 'review') { closeMenus(); runAi('ask', 'Check this note before it is shared with Nicole, a busy adult who reads it quickly on her phone. Do NOT change the note and do not use propose_edits. List what is missing, unclear or wrong: missing dates, times or places; empty sections; tasks without a person; mistakes; anything that contradicts other notes (search them if it helps). Short bullets, most important first. End with one line: **Ready to share** or **Fix these first**.'); }
             else if (item.dataset.ai === 'memory') openMemory();
             else runAi(item.dataset.ai);

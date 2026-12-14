@@ -65,6 +65,10 @@ with propose_edits instead of writing a new copy. The person reviews your change
   \`\`\`agenda
   {"title":"Filming plan","items":[{"label":"Shot list","minutes":5,"who":"Vicky"},{"label":"Props","minutes":3}]}
   \`\`\`
+- Charts (bar, pie or line) for numbers, in a \`\`\`diagram block:
+  {"type":"chart","kind":"bar","title":"Posts this month","labels":["Lily","Mimi"],"series":[{"name":"Posts","values":[3,5]}]}
+  (pie uses the first series; several series make grouped bars or several lines).
+- Link to another note by its exact title with [[Note title]] (it opens that note when tapped).
 - When asked to change a time or date (like "move the shoot to 10:00"), update every time that depends on it with
   propose_edits: the schedule, countdowns, reminders and the agenda.
 
@@ -198,7 +202,8 @@ function diagramProblems(markdown) {
     if (m[1] === 'diagram') {
       let spec;
       try { spec = JSON.parse(body); } catch (e) { problems.push(`A diagram block is not valid JSON (${e.message}).`); continue; }
-      if (!spec || !['seats', 'layout'].includes(spec.type)) { problems.push('A diagram block needs "type": "seats" or "layout".'); continue; }
+      if (!spec || !['seats', 'layout', 'chart', 'countdown', 'agenda'].includes(spec.type)) { problems.push('A diagram block needs "type": "seats", "layout" or "chart".'); continue; }
+      if (spec.type === 'chart' && (!Array.isArray(spec.labels) || !Array.isArray(spec.series))) problems.push('A chart needs "labels" and "series": [{"name","values"}].');
       if (spec.type === 'layout') {
         const W = Number(spec.width) || 10, H = Number(spec.height) || 6;
         const pts = (spec.items || []).filter((it) => it && (it.shape || 'circle') === 'circle');
