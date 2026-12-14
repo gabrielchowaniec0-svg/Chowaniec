@@ -150,3 +150,21 @@ export async function applyProposals(user, proposals, noteId) {
   }
   return done;
 }
+
+// Cards with a target date between `from` and `to` (YYYY-MM-DD, inclusive), for the Calendar.
+export async function cardsDueBetween(from, to) {
+  const B = await getBoard();
+  return (B.cards || []).filter((c) => c.due && c.due >= from && c.due <= to)
+    .map((c) => ({ id: c.id, title: c.title, due: c.due, column: c.column, columnName: COLUMN_NAMES[c.column], channel: c.channel, people: c.people || [] }));
+}
+
+// The board grouped by column (for Bob): { idea: [...], scripted: [...], ... }.
+export async function boardByColumn() {
+  const B = await getBoard();
+  const out = {};
+  COLUMNS.forEach((col) => {
+    out[col] = (B.cards || []).filter((c) => c.column === col).sort((a, b) => a.pos - b.pos)
+      .map((c) => ({ id: c.id, title: c.title, channel: c.channel, people: c.people || [], due: c.due || '', checklist: `${(c.checklist || []).filter((x) => x.done).length}/${(c.checklist || []).length}` }));
+  });
+  return out;
+}

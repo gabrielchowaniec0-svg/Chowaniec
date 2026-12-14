@@ -22,7 +22,8 @@ export const TOOL_CAPABILITY = {
   notify_meeting: 'notify',
   create_note: 'notes', append_to_note: 'notes',
   create_meeting: 'meetings',
-  add_to_list: 'lists'
+  add_to_list: 'lists',
+  add_reminder: 'notes', add_video_idea: 'notes'
 };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;

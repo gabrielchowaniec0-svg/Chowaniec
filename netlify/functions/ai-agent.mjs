@@ -17,7 +17,9 @@ import { z } from 'zod';
 import common from '../lib/common.js';
 import { getUser, json, familyNames, resolveName, ALIASES } from '../lib/auth.mjs';
 import { Anthropic, aiConfigured, aiClient } from '../lib/ai.mjs';
-import { canView, canEdit, summary, readNote, listVisible, createNote, writeNote } from '../lib/notes-store.mjs';
+import { canView, canEdit, summary, readNote, listVisible, createNote, writeNote, ID_PATTERN as NOTE_ID } from '../lib/notes-store.mjs';
+import { tasksFor, upcomingFor, zonedToUtc, syncNoteReminders } from '../lib/note-reminders.mjs';
+import { createCard, boardByColumn, cardsDueBetween, CHANNELS, COLUMN_NAMES } from '../lib/board-store.mjs';
 import { latest, postMessage, notifyMessage, transcriptOf, familyTimeZone, buildPoll, scheduleMessage, AI_NAME } from '../lib/group-store.mjs';
 import { resolveRoom, roomsFor, roomMembers, dmId, dmPartners } from '../lib/rooms.mjs';
 import { createEvent, listEvents, describeWhen, todayLocal, addDays } from '../lib/calendar-store.mjs';
@@ -322,6 +324,58 @@ const TOOLS = [
     strict: true
   },
   {
+    name: 'my_tasks',
+    description: 'List the open checklist tasks in Notes that are for this person (tagged @them or @family, or unassigned in their own private notes), soonest due first, with the note each one is in.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    strict: true
+  },
+  {
+    name: 'coming_up',
+    description: 'What is coming up for this person in the next few days: reminders and countdowns from Notes, and content-board videos due. (Calendar events come from list_calendar.)',
+    input_schema: { type: 'object', properties: { days: { type: 'integer', description: 'How many days ahead to look, 1-30.' } }, required: ['days'], additionalProperties: false },
+    strict: true
+  },
+  {
+    name: 'add_reminder',
+    description: 'Set a reminder: writes a checklist line with ⏰ into a note so the reminded people get a push notification at that time (family time zone) and see it in Notes, the Calendar and their tasks. Without note_id it goes in the person\'s private "Reminders" note, or a shared "Family reminders" note when it reminds other people. Use when the person asks to be reminded or to remind someone.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'What to remind about, short, e.g. "Check in for the flight".' },
+        date: { type: 'string', description: 'YYYY-MM-DD in the family time zone.' },
+        time: { type: 'string', description: 'HH:MM, 24-hour, in the family time zone.' },
+        people: { type: 'array', items: { type: 'string' }, description: 'Who to remind (names or nicknames), or ["family"] for everyone. Empty means only the person asking.' },
+        note_id: { type: 'string', description: 'A note id to put it in (from search_notes), or empty for the default reminders note.' }
+      },
+      required: ['text', 'date', 'time', 'people', 'note_id'],
+      additionalProperties: false
+    },
+    strict: true
+  },
+  {
+    name: 'board_status',
+    description: 'Read the family content board (/board/): the YouTube videos in each column (Idea, Scripted, Filmed, Edited, Posted) with channel, people, due date and checklist progress.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    strict: true
+  },
+  {
+    name: 'add_video_idea',
+    description: 'Add a video idea card to the Idea column of the family content board. Use when the person asks to save or add a video idea.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        channel: { type: 'string', enum: CHANNELS, description: 'Which YouTube channel.' },
+        people: { type: 'array', items: { type: 'string' }, description: 'Who is in it or working on it (names), may be empty.' },
+        due: { type: 'string', description: 'YYYY-MM-DD target date, or empty.' },
+        notes: { type: 'string', description: 'Short details, or empty.' }
+      },
+      required: ['title', 'channel', 'people', 'due', 'notes'],
+      additionalProperties: false
+    },
+    strict: true
+  },
+  {
     name: 'get_meeting_brief',
     description: 'Look up a meeting\'s briefing (start time, topics, important notes) by its code.',
     input_schema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'], additionalProperties: false },
@@ -354,7 +408,12 @@ const INPUTS = {
   notify_meeting: z.object({ code: z.string().max(128), everyone: z.boolean(), people: z.array(z.string().max(40)).max(10) }),
   offer_quick_answers: z.object({ answers: z.array(z.object({ label: z.string().min(1).max(40), reply: z.string().min(1).max(400) })).min(2).max(4) }),
   create_meeting: z.object({ topics: z.string().max(1500), important: z.string().max(1000), starts_at: z.string().max(60) }),
-  get_meeting_brief: z.object({ code: z.string().max(128) })
+  get_meeting_brief: z.object({ code: z.string().max(128) }),
+  my_tasks: z.object({}),
+  coming_up: z.object({ days: z.number().int().min(1).max(30) }),
+  add_reminder: z.object({ text: z.string().min(1).max(200), date: z.string().max(10), time: z.string().max(5), people: z.array(z.string().max(40)).max(10), note_id: z.string().max(60) }),
+  board_status: z.object({}),
+  add_video_idea: z.object({ title: z.string().min(1).max(120), channel: z.string().max(60), people: z.array(z.string().max(40)).max(10), due: z.string().max(10), notes: z.string().max(2000) })
 };
 
 const LABELS = {
@@ -379,8 +438,73 @@ const LABELS = {
   notify_meeting: 'Notifying people about the meeting',
   offer_quick_answers: 'Preparing quick answers',
   create_meeting: 'Creating a meeting',
-  get_meeting_brief: 'Looking up a meeting'
+  get_meeting_brief: 'Looking up a meeting',
+  my_tasks: 'Checking your tasks',
+  coming_up: 'Checking what\'s coming up',
+  add_reminder: 'Setting a reminder',
+  board_status: 'Checking the content board',
+  add_video_idea: 'Adding a video idea'
 };
+
+// "Saturday, December 19 at 8:00 AM" for a family-local date and time.
+function sayWhen(date, time) {
+  const ms = zonedToUtc(date, time, familyTimeZone());
+  return new Date(ms).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: familyTimeZone() });
+}
+const sayMs = (ms) => (ms ? new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: familyTimeZone() }) : '');
+
+// Finds (or makes) the note a reminder goes in when none was named.
+async function reminderNote(user, forOthers) {
+  const title = forOthers ? 'Family reminders' : 'Reminders';
+  const existing = (await listVisible(user)).find((n) => n.owner === user.name && n.title === title && (forOthers ? n.shared : !n.shared));
+  if (existing) return readNote(existing.id);
+  const { note } = await createNote(user, { title, markdown: `# ${title}\n\nReminders set with Chowaniec AI. Tick one off when it's done.\n`, shared: forOthers, source: 'ai' });
+  return readNote(note.id);
+}
+
+async function addReminder(user, input) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^([01]?\d|2[0-3]):[0-5]\d$/.test(input.time)) throw new ToolError('Give the date as YYYY-MM-DD and the time as HH:MM.');
+  const time = input.time.padStart(5, '0');
+  const at = zonedToUtc(input.date, time, familyTimeZone());
+  if (!Number.isFinite(at)) throw new ToolError('That date doesn\'t look right.');
+  if (at < Date.now() - 60000) throw new ToolError('That time has already passed. Pick a time in the future.');
+  let family = false;
+  const names = [];
+  for (const raw of input.people) {
+    if (/^@?(family|everyone|all)$/i.test(raw.trim())) { family = true; continue; }
+    const n = resolveName(raw.replace(/^@/, '').trim());
+    if (!n) throw new ToolError(`I don't know who "${raw}" is. Family members: ${familyNames().join(', ')}.`);
+    if (!names.includes(n)) names.push(n);
+  }
+  if (!family && !names.length) names.push(user.name);
+  const forOthers = family || names.some((n) => n !== user.name);
+  const text = input.text.replace(/[\r\n⏰]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const line = `- [ ] ${family ? '@family' : names.map((n) => `@${n}`).join(' ')} ${text} ⏰ ${input.date} ${time}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let found;
+    if (input.note_id) {
+      if (!NOTE_ID.test(input.note_id)) throw new ToolError('Note not found.');
+      found = await readNote(input.note_id);
+      if (!found || !canView(user, found.note)) throw new ToolError('Note not found.');
+      if (!canEdit(user, found.note)) throw new ToolError('This person can\'t edit that note.');
+    } else found = await reminderNote(user, forOthers);
+    const result = await writeNote(user, found, { markdown: `${found.note.markdown.trimEnd()}\n${line}\n` });
+    if (result.error) throw new ToolError(result.error);
+    if (result.conflict) continue;
+    const note = result.note;
+    await syncNoteReminders(note);
+    const who = family ? familyNames() : names;
+    const unseen = family ? [] : who.filter((n) => !canView({ name: n }, note));
+    const url = `/notes/?id=${note.id}`;
+    return {
+      result: { ok: true, when: `${sayWhen(input.date, time)} (${familyTimeZone()})`, reminds: family ? 'everyone who can open the note' : who, note: note.title, line, ...(unseen.length ? { warning: `${unseen.join(', ')} can't open this note, so they won't be notified. Share the note with them or use the default reminders note.` } : {}) },
+      summary: `Reminder set for ${sayWhen(input.date, time)}`,
+      url, action: { label: `Open "${note.title}"`, url },
+      undo: { kind: 'reminder', id: note.id, line }
+    };
+  }
+  throw new ToolError('Someone else is editing that note right now. Try again.');
+}
 
 class ToolError extends Error {}
 
@@ -416,6 +540,44 @@ async function runTool(name, input, user, turn) {
 }
 
 async function runToolInner(name, input, user, turn) {
+  if (name === 'my_tasks') {
+    const items = (await tasksFor(user)).slice(0, 40);
+    return {
+      result: { tasks: items.map((t) => ({ text: t.text, note: t.noteTitle, note_id: t.noteId, due: sayMs(t.due) })) },
+      summary: `${items.length} open task${items.length === 1 ? '' : 's'}`, url: '/notes/'
+    };
+  }
+  if (name === 'coming_up') {
+    const now = Date.now();
+    const items = await upcomingFor(user, now, input.days);
+    const today = todayLocal().date;
+    const videos = (await cardsDueBetween(today, addDays(today, input.days)))
+      .filter((c) => c.column !== 'posted' && (!c.people.length || c.people.includes(user.name)));
+    return {
+      result: {
+        notes: items.map((i) => ({ kind: i.kind, what: i.label, when: sayMs(i.at), note: i.noteTitle, note_id: i.noteId, ...(i.kind === 'reminder' ? { done: i.done } : {}) })),
+        videos_due: videos.map((c) => ({ title: c.title, due: c.due, column: c.columnName, channel: c.channel, url: `/board/?card=${c.id}` }))
+      },
+      summary: `${items.length + videos.length} thing${items.length + videos.length === 1 ? '' : 's'} coming up`
+    };
+  }
+  if (name === 'add_reminder') return addReminder(user, input);
+  if (name === 'board_status') {
+    const cols = await boardByColumn();
+    const out = Object.fromEntries(Object.entries(cols).map(([k, list]) => [COLUMN_NAMES[k], list.map((c) => ({ ...c, url: `/board/?card=${c.id}` }))]));
+    const n = Object.values(cols).reduce((a, l) => a + l.length, 0);
+    return { result: { columns: out }, summary: `Read the content board (${n} video${n === 1 ? '' : 's'})`, url: '/board/' };
+  }
+  if (name === 'add_video_idea') {
+    const people = input.people.map((p) => resolveName(p.replace(/^@/, ''))).filter(Boolean);
+    const { out: card } = await createCard(user, { title: input.title, channel: input.channel, column: 'idea', people, due: input.due, notes: input.notes });
+    const url = `/board/?card=${card.id}`;
+    return {
+      result: { ok: true, id: card.id, title: card.title, channel: card.channel, column: 'Idea', url },
+      summary: `Added "${card.title}" to the board`, url, action: { label: 'Open the board', url },
+      undo: { kind: 'card', id: card.id }
+    };
+  }
   if (name === 'search_notes') {
     const words = input.query.toLowerCase().split(/\s+/).filter(Boolean);
     const notes = (await listVisible(user)).filter((n) => {
@@ -685,6 +847,8 @@ Messages you post to a group chat are sent by you, Chowaniec AI, never as ${user
 Nicknames: ${Object.entries(ALIASES).filter(([, a]) => a.length).map(([n, a]) => `${n} is also called ${a.join(' or ')}`).join('; ')}. Treat a nickname as that person, and use the real name when you post.
 ${defaultChat ? `Unless ${user.name} names another chat, post in "${defaultChat.id}" (${defaultChat.name}); ${user.name} picked it in the app. Don't ask which chat when they haven't named one.` : ''}
 Shared lists (groceries, packing, costumes) live at /lists; use add_to_list when asked to add things to a list.
+Reminders live in Notes as checklist lines with ⏰ and show on the Calendar. When asked to remind someone at a time, use add_reminder (not post_to_group) and confirm the exact day and time you set. my_tasks lists their open tasks; coming_up lists their reminders, countdowns and videos due.
+The family's YouTube content board is /board/ (Idea, Scripted, Filmed, Edited, Posted). Use board_status to see it and add_video_idea to save a new idea. Link to a card with /board/?card=<id>.
 The family plays games together at /games/. For a family game night, use create_game_night (it adds the event, a poll of games and a Game Night card to the chat; don't also call add_calendar_event or create_poll for it).
 Only Victoria, Gabriel and Nicole may send an @important ping (post_to_group with important: true). ${user.name} ${user.host ? 'is allowed to' : 'is not allowed to'}.
 If ${user.name} clearly asks you to do something, do it. If an action would notify or involve other people and they haven't clearly asked (for example you think a reminder would help), do not do it: ask first, then call offer_quick_answers with 2 to 4 buttons such as "Yes, send it", "Only some people" and "Not now". Whenever your reply ends with a question or an offer, call offer_quick_answers as your last step so they can answer with one tap, and keep the reply itself short. Never repeat the options in the text.
