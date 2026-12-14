@@ -3,7 +3,9 @@
     'use strict';
     const API = '/.netlify/functions/calendar';
     const $ = (id) => document.getElementById(id);
-    const state = { user: null, today: null, month: null, selected: null, events: [], rooms: [], editing: null, flash: null };
+    const state = { user: null, today: null, month: null, selected: null, events: [], rooms: [], editing: null, flash: null, linked: [], showLinked: true };
+    const LINKED_PREF = 'chowaniec_cal_show_linked';
+    try { state.showLinked = localStorage.getItem(LINKED_PREF) !== '0'; } catch (e) { /* storage blocked */ }
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const icons = () => { try { window.lucide && window.lucide.createIcons(); } catch (e) { /* ignore */ } };
@@ -13,6 +15,11 @@
         here: svg('<path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/>'),
         car: svg('<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>'),
         wait: svg('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
+        bell: svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
+        hourglass: svg('<path d="M5 22h14M5 2h14M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>'),
+        video: svg('<path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.76-.43L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>'),
+        note: svg('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 13h4M10 17h4"/>'),
+        plus: svg('<path d="M5 12h14M12 5v14"/>'),
         off: svg('<path d="M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.69M19 12.86a10 10 0 0 0-2.01-1.53M2 8.82a15 15 0 0 1 4.18-2.65M22 8.82a15 15 0 0 0-11.29-3.76M2 2l20 20"/>', 18)
     };
     const getUser = () => (typeof window.getChowaniecUser === 'function' ? window.getChowaniecUser() : null);
@@ -69,8 +76,9 @@
         upcomingEnd.setUTCDate(upcomingEnd.getUTCDate() + 60);
         const hi = upcomingEnd.toISOString().slice(0, 10) > to ? upcomingEnd.toISOString().slice(0, 10) : to;
         const lo = from < state.today ? from : state.today;
-        const data = await api(`${API}?from=${lo}&to=${hi}`);
+        const data = await api(`${API}?from=${lo}&to=${hi}&linked=1`);
         state.events = data.events || [];
+        state.linked = data.linked || [];
         state.today = data.today || state.today;
         saveCache();
         showOffline(null);
@@ -79,7 +87,7 @@
     // ---- offline: keep the last calendar we saw on this device and show it with a calm banner ----
     const cacheKey = () => `chowaniec_cal_cache_${(state.user && state.user.name) || ''}`;
     function saveCache() {
-        try { localStorage.setItem(cacheKey(), JSON.stringify({ events: state.events, rooms: state.rooms, today: state.today, at: Date.now() })); } catch (e) { /* storage full or blocked */ }
+        try { localStorage.setItem(cacheKey(), JSON.stringify({ events: state.events, linked: state.linked, rooms: state.rooms, today: state.today, at: Date.now() })); } catch (e) { /* storage full or blocked */ }
     }
     function readCache() { try { return JSON.parse(localStorage.getItem(cacheKey()) || 'null'); } catch (e) { return null; } }
     function showOffline(cache) {
@@ -107,6 +115,23 @@
     }
     const allEvents = () => state.events.concat(birthdayEvents().filter((b) => !state.events.some((e) => e.id === b.id)));
 
+    // ---- linked items: note reminders, note countdowns and content-board videos, in their own colours ----
+    const LINK_META = {
+        reminder: { icon: 'bell', label: 'Reminder' },
+        countdown: { icon: 'hourglass', label: 'Countdown' },
+        video: { icon: 'video', label: 'Video due' }
+    };
+    const shownLinked = () => (state.showLinked ? state.linked.filter((l) => LINK_META[l.kind]) : []);
+    function linkedCard(l) {
+        const meta = LINK_META[l.kind];
+        const when = l.time ? timeLabel(l.time) : 'All day';
+        return `<a class="ev lk lk-${l.kind}${l.done ? ' lk-done' : ''}" href="${esc(l.url)}" data-linked="${esc(l.id)}">
+            <span class="lk-ic" aria-hidden="true">${IC[meta.icon]}</span>
+            <span class="lk-body"><span class="lk-kind">${esc(meta.label)}</span><span class="lk-title">${esc(l.title)}</span>
+            <span class="lk-sub">${esc(when)}${l.sub ? ` · ${esc(l.sub)}` : ''}</span></span></a>`;
+    }
+    const sortKey = (e) => `${e.date} ${e.time || ''}`;
+
     function renderBirthdayStrip() {
         const el = $('bday-strip');
         if (!el) return;
@@ -122,14 +147,19 @@
         const { from } = monthRange();
         const byDay = {};
         allEvents().forEach((e) => { (byDay[e.date] = byDay[e.date] || []).push(e); });
+        const lkDay = {};
+        shownLinked().forEach((l) => { (lkDay[l.date] = lkDay[l.date] || []).push(l); });
         let html = '';
         const cur = new Date(`${from}T12:00:00Z`);
         for (let i = 0; i < 42; i++) {
             const s = cur.toISOString().slice(0, 10);
             const p = parse(s);
             const n = (byDay[s] || []).length;
+            const lk = lkDay[s] || [];
+            const ev = Math.min(n, 3);
+            const lkDots = [...new Set(lk.map((l) => l.kind))].slice(0, Math.max(0, 4 - ev)).map((k) => `<i class="dot lk-dot lk-${k}"></i>`).join('');
             const cls = ['day', p.m !== m ? 'other' : '', s === state.today ? 'today' : '', s === state.selected ? 'sel' : ''].filter(Boolean).join(' ');
-            html += `<button type="button" class="${cls}" data-day="${s}" aria-label="${esc(dayLabel(s))}${n ? `, ${n} event${n > 1 ? 's' : ''}` : ''}"><span>${p.d}</span><span class="dots">${'<i class="dot"></i>'.repeat(Math.min(n, 3))}</span></button>`;
+            html += `<button type="button" class="${cls}" data-day="${s}" aria-label="${esc(dayLabel(s))}${n ? `, ${n} event${n > 1 ? 's' : ''}` : ''}${lk.length ? `, ${lk.length} reminder${lk.length > 1 ? 's' : ''} or due date${lk.length > 1 ? 's' : ''}` : ''}"><span>${p.d}</span><span class="dots">${'<i class="dot"></i>'.repeat(ev)}${lkDots}</span></button>`;
             cur.setUTCDate(cur.getUTCDate() + 1);
         }
         $('grid').innerHTML = html;
@@ -188,20 +218,22 @@
         if (state.selected) {
             $('list-title').textContent = dayLabel(state.selected);
             $('show-upcoming').classList.remove('gone');
-            items = allEvents().filter((e) => e.date === state.selected);
-            list.innerHTML = items.length ? items.map(eventCard).join('') : '<p class="text-sm text-gray-400 py-6 text-center">Nothing planned this day.</p>';
+            items = allEvents().filter((e) => e.date === state.selected).concat(shownLinked().filter((l) => l.date === state.selected).map((l) => ({ ...l, linked: true })))
+                .sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
+            list.innerHTML = items.length ? items.map((e) => (e.linked ? linkedCard(e) : eventCard(e))).join('') : '<p class="text-sm text-gray-400 py-6 text-center">Nothing planned this day.</p>';
         } else {
             $('list-title').textContent = 'Coming up';
             $('show-upcoming').classList.add('gone');
             const soonEnd = new Date(`${state.today}T12:00:00Z`); soonEnd.setUTCDate(soonEnd.getUTCDate() + 60);
             const soonStr = soonEnd.toISOString().slice(0, 10);
-            items = allEvents().filter((e) => e.date >= state.today && (!e.virtual || e.date <= soonStr)).sort((a, b) => `${a.date} ${a.time || ''}` < `${b.date} ${b.time || ''}` ? -1 : 1).slice(0, 30);
+            const lk = shownLinked().filter((l) => l.date >= state.today && l.date <= soonStr && !l.done).map((l) => ({ ...l, linked: true }));
+            items = allEvents().filter((e) => e.date >= state.today && (!e.virtual || e.date <= soonStr)).concat(lk).sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1)).slice(0, 40);
             if (!items.length) { list.innerHTML = '<p class="text-sm text-gray-400 py-6 text-center">Nothing coming up. Tap New Event to add something.</p>'; return; }
             let last = '';
             list.innerHTML = items.map((e) => {
                 const head = e.date !== last ? `<h3 class="day-head">${esc(e.date === state.today ? 'Today' : dayLabel(e.date))}</h3>` : '';
                 last = e.date;
-                return head + eventCard(e);
+                return head + (e.linked ? linkedCard(e) : eventCard(e));
             }).join('');
         }
         icons();
@@ -226,6 +258,7 @@
         const mine = !event || event.createdBy === (state.user && state.user.name) || (state.user && state.user.host);
         $('form-delete').classList.toggle('gone', !event || !mine);
         $('form-save').classList.toggle('gone', !mine);
+        $('form-note').classList.toggle('gone', !event);
         $('form-error').classList.add('gone');
         $('form-modal').classList.remove('gone');
         icons();
@@ -276,6 +309,39 @@
         }
     }
 
+    // ---- "Add to a note": a new "Plan: …" note, or a reminder line in a note you can edit ----
+    async function openNotePicker() {
+        const ev = state.editing;
+        if (!ev) return;
+        const list = $('note-list');
+        $('note-event').textContent = ev.title;
+        list.innerHTML = `<button type="button" class="note-pick note-new" data-note="">${IC.plus}<span class="np-body"><b>New plan note</b><span class="np-sub">“Plan: ${esc(ev.title)}” with the details and a countdown</span></span></button><div class="sk" style="height:52px" aria-hidden="true"></div>`;
+        $('note-modal').classList.remove('gone');
+        try {
+            const data = await api('/.netlify/functions/notes');
+            const me = state.user.name;
+            const mine = (data.notes || []).filter((n) => !n.lockEdit || n.owner === me || state.user.host).slice(0, 25);
+            list.innerHTML = list.querySelector('.note-new').outerHTML + (mine.length ? `<p class="note-sub">Or add a reminder line to</p>${mine.map((n) => `<button type="button" class="note-pick" data-note="${esc(n.id)}">${IC.note}<span class="np-body"><b>${esc(n.title)}</b><span class="np-sub">${n.owner === me ? 'Your note' : `${esc(n.owner)}’s note`}</span></span></button>`).join('')}` : '');
+        } catch (err) {
+            const sk = list.querySelector('.sk'); if (sk) sk.remove();
+        }
+    }
+    async function addToNote(noteId) {
+        const ev = state.editing;
+        if (!ev) return;
+        try {
+            const data = await api(API, { method: 'POST', body: { action: 'to-note', id: ev.id, noteId: noteId || undefined } });
+            $('note-modal').classList.add('gone');
+            closeForm();
+            const t = $('toast');
+            t.innerHTML = `${data.created ? 'Plan note made' : `Added to “${esc(data.title)}”`} · <a href="${esc(data.url)}" class="underline font-semibold">Open note</a>`;
+            t.classList.remove('gone');
+            clearTimeout(toast.t);
+            toast.t = setTimeout(() => t.classList.add('gone'), 6000);
+            load().then(render).catch(() => {});
+        } catch (err) { toast(err.message); }
+    }
+
     function bind() {
         $('btn-new').addEventListener('click', () => openForm(null));
         $('prev').addEventListener('click', () => shift(-1));
@@ -322,6 +388,18 @@
         $('form').addEventListener('submit', save);
         $('form-close').addEventListener('click', closeForm);
         $('form-delete').addEventListener('click', remove);
+        $('form-note').addEventListener('click', openNotePicker);
+        $('note-close').addEventListener('click', () => $('note-modal').classList.add('gone'));
+        $('note-list').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-note]');
+            if (b) addToNote(b.dataset.note);
+        });
+        $('f-linked').checked = state.showLinked;
+        $('f-linked').addEventListener('change', () => {
+            state.showLinked = $('f-linked').checked;
+            try { localStorage.setItem(LINKED_PREF, state.showLinked ? '1' : '0'); } catch (e) { /* storage blocked */ }
+            render();
+        });
         $('f-allday').addEventListener('change', () => {
             $('time-row').classList.toggle('gone', $('f-allday').checked);
             if (!$('f-allday').checked && !$('f-time').value) $('f-time').value = '18:00';
@@ -378,6 +456,7 @@
             const cache = readCache();
             if (cache && cache.events) {
                 state.events = cache.events;
+                state.linked = cache.linked || [];
                 if (cache.rooms && cache.rooms.length) state.rooms = cache.rooms;
                 state.today = cache.today || localToday();
             } else {

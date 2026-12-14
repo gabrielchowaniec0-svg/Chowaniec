@@ -410,7 +410,12 @@
       sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close-sheet]')) closeSheet(sheet.id); });
       sheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(sheet.id); });
     });
-    load();
+    const deepCard = new URLSearchParams(location.search).get('card');
+    load().then(() => {
+      // /board/?card=<id> (from the Calendar or Bob) opens that video.
+      const card = deepCard && board.cards.find((c) => c.id === deepCard);
+      if (card) openCard(card);
+    });
     // Pick up other people's changes every 5 seconds while the page is open (not mid-drag or mid-edit).
     setInterval(() => { if (!document.hidden && !dragging && !busy && !anyOpen()) load(true); }, 5000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(true); });

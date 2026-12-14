@@ -59,6 +59,25 @@
         .rsvp-btn.on { background: var(--accent); color: var(--accent-ink); box-shadow: var(--ch-shadow-1); }
         .rsvp-who { font-size: 12.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
         .rsvp-who svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 3px; }
+        .lk { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; text-decoration: none; color: inherit; --lk: #8b5cf6; }
+        .lk::before { background: var(--lk); }
+        .lk-reminder { --lk: #8b5cf6; } .lk-countdown { --lk: #f97316; } .lk-video { --lk: #ec4899; }
+        .lk-ic { width: 34px; height: 34px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--lk); background: color-mix(in srgb, var(--lk) 14%, var(--ch-surface)); }
+        .lk-kind { display: block; font: 600 10.5px/1.2 var(--ch-font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--lk); margin-bottom: 2px; }
+        .lk-body { flex: 1; min-width: 0; }
+        .lk-title { display: block; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .lk-sub { display: block; font-size: 12px; color: var(--ch-muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .np-body { min-width: 0; } .np-body b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .np-sub { display: block; font-size: 12px; color: var(--ch-muted); }
+        .lk-done .lk-title { text-decoration: line-through; color: var(--ch-muted); }
+        .dot.lk-dot.lk-reminder { background: #8b5cf6; } .dot.lk-dot.lk-countdown { background: #f97316; } .dot.lk-dot.lk-video { background: #ec4899; }
+        .lk-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 13.5px; color: var(--ch-text-2); cursor: pointer; }
+        .lk-toggle input { width: 20px; height: 20px; accent-color: var(--ch-accent); }
+        .lk-legend { display: inline-flex; gap: 4px; } .lk-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+        .note-pick { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; min-height: 56px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--ch-r-md); background: var(--surface); color: var(--text); margin-bottom: 8px; cursor: pointer; }
+        .note-pick:hover { border-color: var(--line-strong); } .note-pick svg { flex: none; color: var(--ch-accent); }
+        .note-new { border-color: color-mix(in srgb, var(--ch-accent) 40%, var(--line)); }
+        .note-sub { font: 600 var(--ch-t-xs)/1.2 var(--ch-font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--ch-muted); padding: 10px 2px 8px; }
         .bd-chip { display: inline-flex; gap: 8px; align-items: center; min-height: 36px; padding: 0 14px 0 6px; border-radius: 9999px; background: linear-gradient(135deg, color-mix(in srgb, #f59e0b 16%, var(--ch-surface)), color-mix(in srgb, #ec4899 14%, var(--ch-surface))); border: 1px solid color-mix(in srgb, #ec4899 22%, transparent); color: var(--ch-text); font-size: 13.5px; box-shadow: var(--ch-shadow-1); }
         .bd-ic { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(150deg, #fbbf24, #ec4899); color: #fff; flex: none; }
         .bd-ic svg { width: 15px; height: 15px; }
@@ -107,6 +126,7 @@
                 <h2 id="list-title" class="cal-list-title"></h2>
                 <button id="show-upcoming" type="button" class="gone ch-chip">Show upcoming</button>
             </div>
+            <label class="lk-toggle mb-2"><input id="f-linked" type="checkbox" checked> Show reminders, countdowns &amp; videos <span class="lk-legend" aria-hidden="true"><i style="background:#8b5cf6"></i><i style="background:#f97316"></i><i style="background:#ec4899"></i></span></label>
             <div id="list" class="space-y-3"><div class="sk" style="height:76px" aria-hidden="true"></div><div class="sk" style="height:76px" aria-hidden="true"></div><div class="sk" style="height:76px" aria-hidden="true"></div></div>
         </section>
     </main>
@@ -143,9 +163,21 @@
             <p id="form-error" class="gone text-sm text-red-600" role="alert"></p>
             <div class="flex gap-3 pt-1">
                 <button type="button" id="form-delete" class="gone min-h-[48px] px-5 rounded-xl border border-red-200 text-red-600 text-sm font-medium">Delete</button>
+                <button type="button" id="form-note" class="gone min-h-[48px] px-4 rounded-xl border border-gray-200 text-sm font-medium inline-flex items-center gap-2"><i data-lucide="file-plus" class="w-4 h-4"></i>Add to a note</button>
                 <button type="submit" id="form-save" class="flex-1 min-h-[48px] rounded-xl bg-black text-white text-sm font-medium hover:bg-gray-800">Save</button>
             </div>
         </form>
+    </div>
+
+    <!-- Add an event to a note -->
+    <div id="note-modal" class="modal gone" role="dialog" aria-modal="true" aria-labelledby="note-title">
+        <div class="sheet">
+            <div class="flex justify-between items-start mb-3">
+                <div class="min-w-0"><h3 id="note-title" class="font-serif text-2xl">Add to a note</h3><p id="note-event" class="text-sm text-gray-500 truncate"></p></div>
+                <button type="button" id="note-close" aria-label="Close" class="w-10 h-10 -mr-2 rounded-full hover:bg-gray-50 flex items-center justify-center"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="note-list"></div>
+        </div>
     </div>
 
     <div id="signin-modal" class="modal gone" style="align-items:center;padding:16px">

@@ -210,4 +210,30 @@ export async function tasksFor(user, { includeDone = false } = {}) {
   return out.sort((a, b) => (a.due || Infinity) - (b.due || Infinity) || String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 200);
 }
 
+// Family-local date and time ("2026-12-19", "08:00") for a UTC instant.
+export function localParts(ms, zone = familyTimeZone()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour === '24' ? '00' : p.hour}:${p.minute}` };
+}
+
+// Reminders (the person's own, or @family) and countdown moments from notes between two instants, for the Calendar.
+export async function noteItemsBetween(user, fromMs, toMs) {
+  const out = [];
+  for (const note of await listVisible(user)) {
+    const md = String(note.markdown || '');
+    if (!md.includes('⏰') && !md.includes('countdown')) continue;
+    parseCountdowns(note).forEach((c, i) => {
+      if (c.at < fromMs || c.at > toMs) return;
+      out.push({ kind: 'countdown', id: `cd-${note.id}-${i}`, at: c.at, ...localParts(c.at), title: c.label, sub: c.title || note.title, noteId: note.id, url: `/notes/?id=${note.id}` });
+    });
+    parseReminders(note).forEach((r) => {
+      if (r.at < fromMs || r.at > toMs) return;
+      if (!r.people.includes(user.name) && note.owner !== user.name) return;
+      out.push({ kind: 'reminder', id: `rm-${r.id}`, at: r.at, ...localParts(r.at), title: r.text, sub: note.title, done: r.done, people: r.people, noteId: note.id, url: `/notes/?id=${note.id}` });
+    });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
 export { readNote };
