@@ -24,6 +24,7 @@ const SHARED = ['/theme.js', '/theme.css', '/theme-fx.js', '/onboarding.js', '/f
   '/haptics.js', '/pwa.js', '/calls.js', '/appnav.js', '/app-icons.js', '/voice.js', '/design.css', '/passwords.js', '/auth-gate.js', '/directory.js', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 const sameOrigin = (url) => url.origin === self.location.origin;
+SHARED.push('/loader.js'); // page loading cover (kept on its own line)
 // Pages are stored by path, so /group/?room=core opens from the saved /group/ shell.
 const pageKey = (url) => {
   const p = url.pathname.replace(/index\.html$/, '');

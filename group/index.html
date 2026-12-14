@@ -6,7 +6,7 @@
     <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#000000"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><script src="/pwa.js" defer></script>
     <title>Chowaniec Group</title>
     <link rel="stylesheet" href="/theme.css">
-    <script src="/theme.js"></script>
+    <script src="/theme.js"></script><script src="/loader.js"></script>
     <!-- Tailwind CSS CDN (also used by the shared auth gate) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
@@ -76,8 +76,8 @@
             <main id="scroller" aria-label="Messages">
                 <div class="wrap list-wrap">
                     <div id="older"></div>
-                    <div id="initial-loading" class="state-box">
-                        <i data-lucide="loader-circle" class="w-6 h-6 spin"></i>
+                    <div id="initial-loading" class="state-box" data-cl-pending>
+                        <span data-cl-mark aria-hidden="true"></span>
                         <span class="eyebrow mt-3">Loading messages&hellip;</span>
                     </div>
                     <div id="empty" class="state-box hidden fade-in">

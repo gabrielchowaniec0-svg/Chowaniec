@@ -7,7 +7,7 @@
 //
 // window.ChowaniecTheme = {
 //   catalog()                -> [{ id, name, group, swatch:[c1,c2,c3], season?, only? }]
-//   current()                -> the look in use: { theme, mode, custom:{accent,bg,bg2,gradient}, season, motion, onboarded }
+//   current()                -> the look in use: { theme, mode, custom:{accent,bg,bg2,gradient}, season, motion, onboarded, loader }
 //   season()                 -> the real current season/holiday: 'winter'|'spring'|'summer'|'autumn'|'halloween'|'christmas'
 //   apply(look)              -> preview a look (nothing is saved)
 //   save(look)               -> apply + cache + save to the server; returns a Promise
@@ -26,7 +26,7 @@
   var LS_LOOK = 'chowaniec_look';
   var LS_MODE = 'chowaniec_theme';           // legacy light/dark key still read by older code
   var LS_MOTION = 'chowaniec_reduce_motion'; // legacy reduce-motion key used by pwa.js
-  var DEFAULT_LOOK = { theme: 'classic', mode: 'auto', custom: { accent: '#7c3aed', bg: '#ffffff', bg2: '#f4f4f5', gradient: false }, season: 'auto', motion: 'full', onboarded: 0 };
+  var DEFAULT_LOOK = { theme: 'classic', mode: 'auto', custom: { accent: '#7c3aed', bg: '#ffffff', bg2: '#f4f4f5', gradient: false }, season: 'auto', motion: 'full', onboarded: 0, loader: 'monogram' };
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } }
@@ -128,7 +128,8 @@
       custom: { accent: hex(c.accent, bc.accent), bg: hex(c.bg, bc.bg), bg2: hex(c.bg2, bc.bg2), gradient: typeof c.gradient === 'boolean' ? c.gradient : !!bc.gradient },
       season: i.season === 'auto' || i.season === 'off' || /^(winter|spring|summer|autumn|halloween|christmas)$/.test(i.season || '') ? i.season : base.season,
       motion: i.motion === 'full' || i.motion === 'reduced' ? i.motion : base.motion,
-      onboarded: typeof i.onboarded === 'number' && i.onboarded >= 0 ? Math.floor(i.onboarded) : (base.onboarded || 0)
+      onboarded: typeof i.onboarded === 'number' && i.onboarded >= 0 ? Math.floor(i.onboarded) : (base.onboarded || 0),
+      loader: /^(monogram|sparkle|plane|home|skeleton|none)$/.test(i.loader || '') ? i.loader : (base.loader || 'monogram')   // the loading animation (/loader.js)
     };
   }
 
@@ -387,7 +388,7 @@
     host.appendChild(wrap);
 
     function change(patch, noPreview) {
-      state = cleanLook(Object.assign({}, state, patch), state);
+      state = cleanLook(Object.assign({}, state, { loader: current.loader }, patch), state);   // the loading animation is chosen elsewhere: keep the newest
       if (patch.custom) state.custom = cleanLook({ custom: Object.assign({}, state.custom, patch.custom) }, state).custom;
       if (!noPreview) applyLook(state);
       if (autosave) save(state);
@@ -515,7 +516,7 @@
       var back = act && act.navigationType === 'traverse' && act.from && act.entry && act.entry.index < act.from.index;
       if (e.viewTransition.types) e.viewTransition.types.add(back ? 'back' : 'forward');
     } catch (err) { /* ignore */ }
-    e.viewTransition.finished.finally(function () { root.classList.remove('cz-vt'); });
+    // 'cz-vt' stays on: taking it off again restarted the body's own fade-in, so every page flashed a second time.
   });
 
   // ---------- start ----------

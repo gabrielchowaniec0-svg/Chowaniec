@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="ch-ui ch-refresh">
+<html lang="en" class="ch-ui ch-refresh" data-cl-wait="#ch-groups, [data-ch-groups]">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="/theme.css">
     <link rel="stylesheet" href="/design.css">
     <link rel="stylesheet" href="/design-extra.css">
-    <script src="/theme.js"></script>
+    <script src="/theme.js"></script><script src="/loader.js"></script>
 
     <script src="/pwa.js" defer></script>
     <script src="https://cdn.tailwindcss.com" defer></script>
@@ -71,7 +71,7 @@
     <main class="wrap" id="main">
         <section class="card" aria-labelledby="h-talk">
             <h2 id="h-talk">Your conversations</h2>
-            <div id="talked"><p class="dm-empty">Loading&hellip;</p></div>
+            <div id="talked"><div class="cl-rows" data-cl-pending role="status" aria-label="Loading"><i></i><i></i><i></i></div></div>
         </section>
         <section class="card" aria-labelledby="h-new">
             <h2 id="h-new">Start a conversation</h2>
