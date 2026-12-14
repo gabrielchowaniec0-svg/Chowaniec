@@ -110,13 +110,21 @@ export async function writeNote(user, found, changes) {
     return { error: 'Checking items off is locked on this note.', status: 403 };
   }
   const may = canShare(user, old);
+  // Approval ("Approved by Nicole"): set or removed by the owner or a host; it locks editing. Any change to the text clears it.
+  let approved = old.approved || null;
+  let lockEdit = changes.lockEdit !== undefined && may ? !!changes.lockEdit : !!old.lockEdit;
+  if (changes.approve !== undefined && may) {
+    approved = changes.approve ? { by: user.name, at: new Date().toISOString() } : null;
+    lockEdit = !!changes.approve || (changes.lockEdit !== undefined ? !!changes.lockEdit : false);
+  } else if (approved && markdown !== old.markdown) approved = null;
   const note = {
     ...old,
     title: changes.title !== undefined ? cleanTitle(changes.title) : old.title,
     markdown,
     shared: changes.shared !== undefined && may ? !!changes.shared : old.shared,
     sharedWith: changes.sharedWith !== undefined && may ? cleanPeople(changes.sharedWith, old.owner) : sharedWith(old),
-    lockEdit: changes.lockEdit !== undefined && may ? !!changes.lockEdit : !!old.lockEdit,
+    lockEdit,
+    approved,
     lockCheck: changes.lockCheck !== undefined && may ? !!changes.lockCheck : !!old.lockCheck,
     updatedAt: new Date().toISOString(),
     updatedBy: user.name

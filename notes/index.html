@@ -150,6 +150,31 @@
         .lv .lv-when { font-size: 0; cursor: pointer; padding: 0; vertical-align: baseline; }
         .lv .lv-when::after { content: attr(data-label); font-size: 13px; padding: 1px 8px; border-radius: 999px; background: #fff7ed; color: #c2410c; }
         .at-chip, .lv .lv-at { color: #6d28d9; font-weight: 600; }
+        /* Presenter view */
+        #presenter { background: #fff; color: #111827; z-index: 2147483000; }
+        body.presenting { overflow: hidden; }
+        body.presenting #bob-float, body.presenting .ch-nav, body.presenting .ch-rail { display: none !important; }
+        #presenter.dark { background: #0b0b0f; color: #f3f4f6; }
+        #presenter .pv-bar { border-bottom: 1px solid rgba(127,127,127,.2); }
+        .pv-btn { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+        .pv-btn:hover { background: rgba(127,127,127,.15); }
+        #pv-body { max-width: 900px; margin: 0 auto; padding: 32px 24px 120px; font-size: var(--pv-size, 26px); line-height: 1.55; }
+        #presenter.dark #pv-body, #presenter.dark #pv-body h1, #presenter.dark #pv-body h2, #presenter.dark #pv-body h3, #presenter.dark #pv-body strong { color: #f3f4f6; }
+        #presenter.dark .dg-box-wrap { background: #fff; color: #111827; }
+        /* Comment marks in the live editor */
+        ::highlight(note-comment) { background-color: rgba(139, 92, 246, .18); text-decoration: underline; text-decoration-color: #8b5cf6; text-decoration-thickness: 2px; }
+        .diff-add { background: #ecfdf5; color: #065f46; }
+        .diff-del { background: #fef2f2; color: #991b1b; text-decoration: line-through; }
+        .diff-line { white-space: pre-wrap; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 1px 8px; border-radius: 4px; overflow-wrap: anywhere; }
+        #print-root { display: none; }
+        @media print {
+            body.printing > *:not(#print-root) { display: none !important; }
+            body.printing #print-root { display: block !important; font-size: 12pt; padding: 0; }
+            body.printing #print-root .print-title { font-family: 'Playfair Display', serif; font-size: 22pt; margin: 0 0 4pt; }
+            body.printing #print-root .print-meta { font-size: 9pt; color: #6b7280; margin-bottom: 14pt; }
+            body.printing .dg-box-wrap, body.printing table, body.printing pre { break-inside: avoid; }
+            body.printing .lv-bar, body.printing .ag-ctl { display: none !important; }
+        }
         .md-preview { font-size: 15px; line-height: 1.7; color: var(--text-2); overflow-wrap: anywhere; }
         .md-preview > *:first-child { margin-top: 0; }
         .md-preview > *:last-child { margin-bottom: 0; }
@@ -276,6 +301,19 @@
                                 </div>
                             </div>
 
+                            <div class="relative shrink-0">
+                                <button id="btn-more" type="button" aria-haspopup="menu" aria-expanded="false" title="More" class="relative min-h-[40px] min-w-[40px] px-2.5 rounded-full border border-gray-200 bg-white text-gray-700 hover:border-black hover:text-black text-xs font-medium flex items-center justify-center transition-colors">
+                                    <i data-lucide="ellipsis" class="w-4 h-4"></i><span id="comment-dot" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-violet-600 text-white text-[10px] font-bold items-center justify-center"></span>
+                                </button>
+                                <div id="menu-more" role="menu" class="hidden absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl border border-gray-100 shadow-xl p-1.5 z-40">
+                                    <button type="button" role="menuitem" data-more="comments" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black"><i data-lucide="message-square" class="w-4 h-4 text-gray-400"></i> <span id="more-comments-label">Comments</span></button>
+                                    <button type="button" role="menuitem" data-more="history" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black"><i data-lucide="history" class="w-4 h-4 text-gray-400"></i> Version history</button>
+                                    <button type="button" role="menuitem" data-more="approve" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black"><i data-lucide="badge-check" class="w-4 h-4 text-gray-400"></i> <span id="more-approve-label">Mark as approved</span></button>
+                                    <button type="button" role="menuitem" data-more="present" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black"><i data-lucide="presentation" class="w-4 h-4 text-gray-400"></i> Presenter view</button>
+                                    <button type="button" role="menuitem" data-more="print" class="menu-item w-full min-h-[44px] px-3 rounded-xl flex items-center gap-3 text-sm text-gray-700 hover:bg-gray-50 hover:text-black"><i data-lucide="printer" class="w-4 h-4 text-gray-400"></i> Print / Save as PDF</button>
+                                </div>
+                            </div>
+
                             <button id="btn-live" type="button" title="Live Notes: take notes while you talk" class="shrink-0 min-h-[40px] min-w-[40px] px-2.5 sm:px-4 rounded-full border border-gray-200 bg-white text-gray-700 hover:border-black hover:text-black ring-red-400 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors">
                                 <i data-lucide="mic" class="w-4 h-4"></i><span class="hidden sm:inline">Live</span>
                             </button>
@@ -319,6 +357,10 @@
                         </div>
 
                         <div class="p-4 sm:p-6 lg:p-8 space-y-5">
+                            <!-- Approved stamp -->
+                            <div id="approved-banner" class="hidden bg-emerald-50 border border-emerald-100 rounded-2xl p-3 text-xs text-emerald-800 items-center gap-2">
+                                <i data-lucide="badge-check" class="w-4 h-4 shrink-0"></i><span id="approved-text"></span>
+                            </div>
                             <!-- Read-only banner -->
                             <div id="readonly-banner" class="hidden bg-gray-50 border border-gray-100 rounded-2xl p-3 text-xs text-gray-500 flex items-center gap-2">
                                 <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0"></i>
@@ -396,6 +438,53 @@
         <span class="ai-dot"></span>AI is typing&hellip;
         <button type="button" data-action="ai-stop" class="min-h-[36px] px-3 rounded-full bg-white/15 hover:bg-white/25">Finish now</button>
     </div>
+
+    <!-- Version history -->
+    <div id="history-modal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-3xl w-full shadow-2xl border border-gray-100 flex flex-col max-h-[92vh] sm:max-h-[86vh]">
+            <div class="flex justify-between items-start gap-4 px-5 sm:px-8 pt-6 pb-4 border-b border-gray-100">
+                <div><span class="text-[10px] font-mono uppercase tracking-widest text-gray-400 block">This note</span><h3 class="text-xl font-serif text-black">Version history</h3></div>
+                <button type="button" data-close="history-modal" title="Close" class="w-10 h-10 -mr-2 -mt-1 flex items-center justify-center text-gray-400 hover:text-black"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="flex-1 min-h-0 grid sm:grid-cols-[230px_minmax(0,1fr)]">
+                <div id="history-list" class="overflow-y-auto border-b sm:border-b-0 sm:border-r border-gray-100 p-2 max-h-[30vh] sm:max-h-none"></div>
+                <div class="min-h-0 overflow-y-auto p-5 sm:p-6" id="history-view"></div>
+            </div>
+            <div id="history-actions" class="px-5 sm:px-8 py-4 border-t border-gray-100 flex justify-end gap-2"></div>
+        </div>
+    </div>
+
+    <!-- Comments -->
+    <div id="comments-modal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-xl w-full shadow-2xl border border-gray-100 flex flex-col max-h-[92vh] sm:max-h-[86vh]">
+            <div class="flex justify-between items-start gap-4 px-5 sm:px-8 pt-6 pb-4 border-b border-gray-100">
+                <div><span class="text-[10px] font-mono uppercase tracking-widest text-gray-400 block">This note</span><h3 class="text-xl font-serif text-black">Comments</h3></div>
+                <button type="button" data-close="comments-modal" title="Close" class="w-10 h-10 -mr-2 -mt-1 flex items-center justify-center text-gray-400 hover:text-black"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="comments-list" class="flex-1 overflow-y-auto px-5 sm:px-8 py-4 space-y-3 min-h-[120px]"></div>
+            <div class="px-5 sm:px-8 py-4 border-t border-gray-100 space-y-2 text-xs font-mono">
+                <div id="comment-anchor" class="hidden"></div>
+                <label for="comment-text" class="block text-gray-400 uppercase tracking-widest">Add a comment</label>
+                <textarea id="comment-text" rows="2" maxlength="2000" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 outline-none focus:border-black font-sans text-sm resize-none"></textarea>
+                <div class="flex justify-end"><button type="button" id="comment-send" class="min-h-[44px] px-5 rounded-xl bg-black text-white text-xs font-medium flex items-center gap-2"><i data-lucide="send" class="w-4 h-4"></i> Comment</button></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Presenter view -->
+    <div id="presenter" class="hidden fixed inset-0 z-[80] flex-col">
+        <div class="pv-bar flex items-center gap-2 px-4 py-3">
+            <span id="pv-title" class="flex-1 min-w-0 truncate text-sm font-medium"></span>
+            <button type="button" data-pv="smaller" title="Smaller text" class="pv-btn">A−</button>
+            <button type="button" data-pv="bigger" title="Bigger text" class="pv-btn">A+</button>
+            <button type="button" data-pv="theme" title="Light or dark" class="pv-btn"><i data-lucide="sun-moon" class="w-4 h-4"></i></button>
+            <button type="button" data-pv="close" title="Close" class="pv-btn"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div id="pv-scroll" class="flex-1 overflow-y-auto"><article id="pv-body" class="md-preview"></article></div>
+    </div>
+
+    <!-- Print view (only shown when printing) -->
+    <div id="print-root" class="md-preview" aria-hidden="true"></div>
 
     <!-- Pick a meeting note (for "Apply meeting feedback") -->
     <div id="pick-modal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] hidden items-center justify-center p-4">

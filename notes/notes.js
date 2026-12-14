@@ -971,6 +971,7 @@
         renderMeta();
         renderShareControl();
         renderStatus();
+        renderRevisionBits();
         applyView();
         icons();
     }
@@ -1053,6 +1054,10 @@
             openNoteObject(waiting ? Object.assign({}, data.note, { title: waiting.title, markdown: waiting.markdown }) : data.note, waiting ? (waiting.baseEtag || data.etag) : data.etag);
             if (!waiting) Offline.saveNote(data.note, data.etag);
             setUrlId(data.note.id);
+            state.comments = [];
+            loadComments().then(() => {
+                if (new URLSearchParams(window.location.search).get('comments') && state.current && state.current.id === data.note.id) openComments();
+            });
             if (!state.notes.some((n) => n.id === data.note.id)) {
                 upsertSummary(data.note);
                 renderList();
@@ -1146,6 +1151,7 @@
                 data = await api(API, { method: 'POST', body: { title: snapshot.title, markdown: snapshot.markdown, shared: snapshot.shared, sharedWith: snapshot.sharedWith, lockEdit: snapshot.lockEdit, lockCheck: snapshot.lockCheck } });
             } else {
                 const body = { id: note.id, title: snapshot.title, markdown: snapshot.markdown };
+                if (state.nextVia) { body.via = state.nextVia; state.nextVia = null; }
                 if (canShare(note)) Object.assign(body, { shared: snapshot.shared, sharedWith: snapshot.sharedWith, lockEdit: snapshot.lockEdit, lockCheck: snapshot.lockCheck });
                 if (!options.overwrite && note.etag) body.etag = note.etag;
                 data = await api(API, { method: 'PUT', body });
@@ -1164,6 +1170,7 @@
             note.sharedWith = peopleList(data.note).slice();
             note.lockEdit = !!data.note.lockEdit;
             note.lockCheck = !!data.note.lockCheck;
+            note.approved = data.note.approved || null;
             note.createdAt = data.note.createdAt;
             note.updatedAt = data.note.updatedAt;
             note.updatedBy = data.note.updatedBy;
@@ -1517,7 +1524,7 @@
 
     // --- MENUS ---
     function closeMenus() {
-        ['share', 'ai'].forEach((name) => {
+        ['share', 'ai', 'more'].forEach((name) => {
             $(`menu-${name}`).classList.add('hidden');
             $(`btn-${name}`).setAttribute('aria-expanded', 'false');
         });
@@ -1722,6 +1729,297 @@
         icons();
     }
 
+    // --- REVISIONS: comments, version history, approval, presenter view, print ---
+    function canApprove(n) { return !!n && !!n.id && (isOwner(n) || !!state.user.host); }
+    function renderRevisionBits() {
+        const n = state.current;
+        if (!n) return;
+        const ok = !!n.approved;
+        $('approved-banner').classList.toggle('hidden', !ok);
+        $('approved-banner').classList.toggle('flex', ok);
+        if (ok) $('approved-text').textContent = `Approved by ${n.approved.by} · ${new Date(n.approved.at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}. Editing is locked; ${n.approved.by === state.user.name ? 'you' : n.approved.by} or a host can remove the approval.`;
+        $('more-approve-label').textContent = ok ? 'Remove approval' : 'Mark as approved';
+        document.querySelector('[data-more="approve"]').classList.toggle('hidden', !canApprove(n));
+        const open = (state.comments || []).filter((c) => !c.resolved).length;
+        $('comment-dot').textContent = open;
+        $('comment-dot').classList.toggle('hidden', !open);
+        $('comment-dot').classList.toggle('flex', !!open);
+        $('more-comments-label').textContent = open ? `Comments (${open})` : 'Comments';
+        markComments();
+    }
+
+    async function loadComments() {
+        const n = state.current;
+        if (!n || !n.id) { state.comments = []; renderRevisionBits(); return; }
+        try {
+            const data = await api(`${API}?comments=${encodeURIComponent(n.id)}`);
+            if (state.current === n) { state.comments = data.comments || []; renderRevisionBits(); if (!$('comments-modal').classList.contains('hidden')) renderComments(); }
+        } catch (e) { /* offline: keep what we had */ }
+    }
+
+    // Underline the lines open comments are about, in the live editor.
+    function markComments() {
+        if (!live || !window.CSS || !CSS.highlights || typeof Highlight !== 'function') return;
+        const text = $('note-body').value;
+        const ranges = [];
+        (state.comments || []).filter((c) => !c.resolved && c.anchor).forEach((c) => {
+            const at = text.indexOf(c.anchor);
+            if (at < 0) return;
+            const r = live.range ? live.range(at, at + c.anchor.length) : null;
+            if (r) ranges.push(r);
+        });
+        if (ranges.length) CSS.highlights.set('note-comment', new Highlight(...ranges));
+        else CSS.highlights.delete('note-comment');
+    }
+
+    function currentLineText() {
+        const ta = $('note-body');
+        const c = live && !isRaw() ? live.caret() : { start: ta.selectionStart, end: ta.selectionEnd };
+        if (!c) return '';
+        const text = ta.value;
+        if (c.end > c.start) return text.slice(c.start, c.end).trim().slice(0, 300);
+        const ls = text.lastIndexOf('\n', c.start - 1) + 1, le = text.indexOf('\n', c.start) === -1 ? text.length : text.indexOf('\n', c.start);
+        return text.slice(ls, le).trim().slice(0, 300);
+    }
+
+    function openComments() {
+        closeMenus();
+        state.commentAnchor = currentLineText();
+        renderComments();
+        showModal('comments-modal');
+        loadComments();
+    }
+
+    function renderComments() {
+        const list = state.comments || [];
+        const n = state.current;
+        const quote = (a) => (a ? `<p class="text-xs text-gray-500 border-l-2 border-violet-300 pl-2 mb-1.5 line-clamp-2">${escapeHtml(a)}</p>` : '');
+        const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+        const open = list.filter((c) => !c.resolved), done = list.filter((c) => c.resolved);
+        const card = (c) => `
+            <div class="rounded-2xl border ${c.resolved ? 'border-gray-100 opacity-60' : 'border-violet-100 bg-violet-50/40'} p-3">
+                ${quote(c.anchor)}
+                <p class="text-sm text-gray-800 whitespace-pre-wrap">${escapeHtml(c.text)}</p>
+                <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400">
+                    <span>${escapeHtml(c.by)} · ${escapeHtml(when(c.at))}${c.resolved ? ` · resolved${c.resolvedBy ? ' by ' + escapeHtml(c.resolvedBy) : ''}` : ''}</span>
+                    ${!c.resolved && canEdit(n) ? `<button type="button" data-cmt="fix" data-id="${escapeHtml(c.id)}" class="text-violet-700 font-medium hover:underline">AI, fix this</button>` : ''}
+                    <button type="button" data-cmt="${c.resolved ? 'reopen' : 'resolve'}" data-id="${escapeHtml(c.id)}" class="text-gray-600 font-medium hover:underline">${c.resolved ? 'Reopen' : 'Resolve'}</button>
+                    ${c.by === state.user.name || canApprove(n) ? `<button type="button" data-cmt="delete" data-id="${escapeHtml(c.id)}" class="text-red-600 hover:underline">Delete</button>` : ''}
+                </div>
+            </div>`;
+        $('comments-list').innerHTML = list.length
+            ? open.map(card).join('') + (done.length ? `<p class="text-[10px] font-mono uppercase tracking-widest text-gray-400 pt-2">Resolved</p>` + done.map(card).join('') : '')
+            : '<p class="text-sm text-gray-400 py-6 text-center">No comments yet. Tap a line in the note, then add a comment about it here.</p>';
+        $('comment-anchor').innerHTML = state.commentAnchor ? `<div class="flex items-start gap-2 font-sans"><span class="flex-1 text-xs text-gray-500 border-l-2 border-violet-300 pl-2 line-clamp-2">About: ${escapeHtml(state.commentAnchor)}</span><button type="button" data-cmt="unanchor" class="text-[11px] text-gray-400 hover:text-black">Remove</button></div>` : '';
+        $('comment-anchor').classList.toggle('hidden', !state.commentAnchor);
+        icons();
+    }
+
+    async function sendComment() {
+        const n = state.current;
+        const text = $('comment-text').value.trim();
+        if (!n || !n.id || !text) return;
+        $('comment-send').disabled = true;
+        try {
+            const data = await api(API, { method: 'POST', body: { action: 'comment', id: n.id, text, anchor: state.commentAnchor || '' } });
+            state.comments = data.comments || [];
+            $('comment-text').value = '';
+            state.commentAnchor = '';
+            renderComments();
+            renderRevisionBits();
+        } catch (e) { toast(e.message, 'error'); }
+        $('comment-send').disabled = false;
+    }
+
+    async function commentAction(btn) {
+        const n = state.current;
+        const what = btn.dataset.cmt;
+        if (what === 'unanchor') { state.commentAnchor = ''; return renderComments(); }
+        const c = (state.comments || []).find((x) => x.id === btn.dataset.id);
+        if (!c || !n) return;
+        if (what === 'fix') {
+            hideModal('comments-modal');
+            const target = c.anchor && $('note-body').value.includes(c.anchor) ? { text: c.anchor } : null;
+            state.fixingComment = c.id;
+            return runAi('ask', `${c.by} left this comment${c.anchor ? ' about the part I am pointing at' : ''}: “${c.text}”. Change the note to address it with propose_edits (small, targeted edits).`, target);
+        }
+        try {
+            const data = await api(API, { method: 'PUT', body: { id: n.id, action: what === 'delete' ? 'comment-delete' : 'comment-resolve', commentId: c.id, resolved: what === 'resolve' } });
+            state.comments = data.comments || [];
+            renderComments();
+            renderRevisionBits();
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // Version history
+    function lineDiff(a, b) {
+        const A = a.split('\n'), B = b.split('\n');
+        if (A.length * B.length > 4e6) return B.map((l) => ({ t: '=', l }));
+        const dp = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
+        for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+        const out = [];
+        let i = 0, j = 0;
+        while (i < A.length && j < B.length) {
+            if (A[i] === B[j]) { out.push({ t: '=', l: A[i] }); i++; j++; }
+            else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ t: '-', l: A[i++] });
+            else out.push({ t: '+', l: B[j++] });
+        }
+        while (i < A.length) out.push({ t: '-', l: A[i++] });
+        while (j < B.length) out.push({ t: '+', l: B[j++] });
+        return out;
+    }
+
+    async function openHistory() {
+        closeMenus();
+        const n = state.current;
+        if (!n || !n.id) return toast('Save the note first.', 'warn');
+        state.history = { list: null, pick: null, version: null, show: 'changes' };
+        renderHistory();
+        showModal('history-modal');
+        try {
+            const data = await api(`${API}?versions=${encodeURIComponent(n.id)}`);
+            state.history.list = data.versions || [];
+            renderHistory();
+            if (state.history.list[1]) pickVersion(state.history.list[1].key);
+            else if (state.history.list[0]) pickVersion(state.history.list[0].key);
+        } catch (e) {
+            state.history.list = [];
+            state.history.error = e.message;
+            renderHistory();
+        }
+    }
+
+    async function pickVersion(key) {
+        const n = state.current;
+        state.history.pick = key;
+        state.history.version = null;
+        renderHistory();
+        try {
+            const data = await api(`${API}?version=${encodeURIComponent(n.id)}&key=${encodeURIComponent(key)}`);
+            if (state.history && state.history.pick === key) { state.history.version = data.version; renderHistory(); }
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function renderHistory() {
+        const h = state.history;
+        if (!h) return;
+        const via = { ai: ['sparkles', 'AI edit'], restore: ['rotate-ccw', 'Restored'], tick: ['check', 'Ticked items'], create: ['file-plus', 'Created'], approve: ['badge-check', 'Approval'], edit: ['pencil', 'Edited'] };
+        $('history-list').innerHTML = !h.list ? '<div class="p-4 text-sm text-gray-400">Loading…</div>' : !h.list.length ? `<div class="p-4 text-sm text-gray-400">${escapeHtml(h.error || 'No saved versions yet. Versions are kept from now on, every time the note is saved.')}</div>` :
+            h.list.map((v, i) => {
+                const [ic, label] = via[v.via] || via.edit;
+                return `<button type="button" data-version="${escapeHtml(v.key)}" class="w-full text-left px-3 py-2.5 rounded-xl ${h.pick === v.key ? 'bg-gray-100' : 'hover:bg-gray-50'}">
+                    <span class="flex items-center gap-2 text-sm text-black"><i data-lucide="${ic}" class="w-3.5 h-3.5 ${v.via === 'ai' ? 'text-violet-600' : 'text-gray-400'}"></i>${escapeHtml(new Date(v.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}${i === 0 ? ' <span class="text-[10px] text-emerald-600 font-medium">current</span>' : ''}</span>
+                    <span class="block text-[11px] text-gray-400 pl-5">${escapeHtml(label)} by ${escapeHtml(v.by)}</span></button>`;
+            }).join('');
+        const view = $('history-view');
+        const actions = $('history-actions');
+        if (!h.version) {
+            view.innerHTML = h.pick ? '<div class="py-10 flex justify-center"><i data-lucide="loader-circle" class="w-5 h-5 spin"></i></div>' : '';
+            actions.innerHTML = '';
+            icons();
+            return;
+        }
+        const tabs = `<div class="inline-flex bg-gray-50 border border-gray-100 rounded-full p-1 mb-4 text-xs font-medium">${['changes', 'page'].map((t) => `<button type="button" data-hist-show="${t}" class="min-h-[34px] px-3 rounded-full ${h.show === t ? 'bg-white shadow-sm text-black' : 'text-gray-500'}">${t === 'changes' ? 'Changes from now' : 'How it looked'}</button>`).join('')}</div>`;
+        if (h.show === 'page') {
+            view.innerHTML = tabs + `<h2 class="font-serif text-2xl mb-3">${escapeHtml(h.version.title)}</h2><div id="history-page" class="md-preview"></div>`;
+            setMarkdownHtml($('history-page'), h.version.markdown);
+        } else {
+            const diff = lineDiff($('note-body').value, h.version.markdown);
+            const changed = diff.filter((d) => d.t !== '=').length;
+            view.innerHTML = tabs + (changed ? `<p class="text-xs text-gray-500 mb-3"><span class="diff-line diff-add">green</span> is in this version but not now; <span class="diff-line diff-del">red</span> is in the note now but not in this version.</p>` +
+                diff.map((d) => (d.t === '=' ? (d.l.trim() ? `<div class="diff-line text-gray-400">${escapeHtml(d.l)}</div>` : '') : `<div class="diff-line ${d.t === '+' ? 'diff-add' : 'diff-del'}">${escapeHtml(d.l) || '&nbsp;'}</div>`)).join('')
+                : '<p class="text-sm text-gray-500">This version is the same as the note now.</p>');
+        }
+        const can = canEdit(state.current);
+        actions.innerHTML = `<button type="button" data-close="history-modal" class="min-h-[44px] px-5 rounded-xl text-xs font-medium text-gray-500 hover:bg-gray-50">Close</button>` +
+            (can ? `<button type="button" data-hist-restore class="min-h-[44px] px-5 rounded-xl bg-black text-white text-xs font-medium flex items-center gap-2"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Restore this version</button>` : '');
+        icons();
+    }
+
+    function restoreVersion() {
+        const v = state.history && state.history.version;
+        if (!v || !canEdit(state.current)) return;
+        hideModal('history-modal');
+        const ta = $('note-body');
+        if (live && !isRaw()) live.remember();
+        ta.setRangeText(v.markdown, 0, ta.value.length, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        if (v.title && v.title !== $('note-title').value) { $('note-title').value = v.title; $('note-title').dispatchEvent(new Event('input', { bubbles: true })); }
+        state.nextVia = 'restore';
+        markDirty();
+        renderPreview();
+        scheduleSave(0);
+        toast('Version restored · the newer one is still in the history');
+    }
+
+    async function toggleApproval() {
+        closeMenus();
+        const n = state.current;
+        if (!canApprove(n)) return;
+        await saveNow({ force: true });
+        try {
+            const data = await api(API, { method: 'PUT', body: { id: n.id, approve: !n.approved } });
+            n.approved = data.note.approved || null;
+            n.lockEdit = !!data.note.lockEdit;
+            n.etag = data.etag;
+            upsertSummary(data.note);
+            renderEditor();
+            toast(n.approved ? 'Approved · editing is locked' : 'Approval removed');
+        } catch (e) { toast(e.message, 'error'); }
+    }
+
+    // Presenter view: big, clean text for a phone or TV; keeps the screen on.
+    let wakeLock = null;
+    async function openPresenter() {
+        closeMenus();
+        const n = state.current;
+        if (!n) return;
+        $('pv-title').textContent = $('note-title').value || 'Untitled note';
+        setMarkdownHtml($('pv-body'), $('note-body').value);
+        const p = $('presenter');
+        let size = 26;
+        try { size = Number(localStorage.getItem('chowaniec_pv_size')) || 26; p.classList.toggle('dark', localStorage.getItem('chowaniec_pv_dark') === '1'); } catch (e) { /* ignore */ }
+        p.style.setProperty('--pv-size', size + 'px');
+        p.classList.remove('hidden');
+        p.classList.add('flex');
+        document.body.classList.add('presenting');
+        icons();
+        try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* not allowed */ }
+    }
+    function closePresenter() {
+        const p = $('presenter');
+        p.classList.add('hidden');
+        p.classList.remove('flex');
+        document.body.classList.remove('presenting');
+        try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignore */ }
+        wakeLock = null;
+    }
+    function presenterAction(what) {
+        const p = $('presenter');
+        let size = parseInt(getComputedStyle(p).getPropertyValue('--pv-size'), 10) || 26;
+        if (what === 'bigger') size = Math.min(56, size + 3);
+        if (what === 'smaller') size = Math.max(16, size - 3);
+        if (what === 'theme') p.classList.toggle('dark');
+        if (what === 'close') return closePresenter();
+        p.style.setProperty('--pv-size', size + 'px');
+        try { localStorage.setItem('chowaniec_pv_size', String(size)); localStorage.setItem('chowaniec_pv_dark', p.classList.contains('dark') ? '1' : '0'); } catch (e) { /* ignore */ }
+    }
+
+    function printNote() {
+        closeMenus();
+        const n = state.current;
+        if (!n) return;
+        const root = $('print-root');
+        root.innerHTML = `<h1 class="print-title"></h1><p class="print-meta"></p><div id="print-body"></div>`;
+        root.querySelector('.print-title').textContent = $('note-title').value || 'Untitled note';
+        root.querySelector('.print-meta').textContent = `${n.owner ? 'By ' + n.owner + ' · ' : ''}${new Date().toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' })}${n.approved ? ` · Approved by ${n.approved.by}` : ''}`;
+        setMarkdownHtml(root.querySelector('#print-body'), $('note-body').value);
+        document.body.classList.add('printing');
+        const done = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+        window.addEventListener('afterprint', done);
+        setTimeout(() => { window.print(); setTimeout(done, 1000); }, 350);   // a moment for diagrams to draw
+    }
+
     // --- REMINDERS ---
     function openRemind(existing) {
         const ta = $('note-body');
@@ -1923,6 +2221,7 @@
         $('ai-typing').classList.remove('hidden');
         $('ai-typing').classList.add('flex');
         if (useLive) { live.remember(); live.setLocked(true); }
+        state.nextVia = 'ai';
         const getText = () => (useLive ? live.text() : ta.value);
         const splice = (s, e, t) => {
             if (useLive) live.splice(s, e, t);
@@ -1971,6 +2270,13 @@
             if (useLive && endAt != null && isDesktop()) live.focusAt(endAt);   // so Ctrl+Z can undo it right away
             const cur = $('ai-cursor');
             if (cur) cur.classList.remove('on');
+            if (state.fixingComment && done) {
+                // The AI addressed a comment: mark it resolved.
+                const cid = state.fixingComment;
+                state.fixingComment = null;
+                api(API, { method: 'PUT', body: { id: state.current.id, action: 'comment-resolve', commentId: cid, resolved: true } })
+                    .then((d) => { state.comments = d.comments || []; renderRevisionBits(); }).catch(() => {});
+            }
             $('ai-typing').classList.add('hidden');
             $('ai-typing').classList.remove('flex');
             aiTyping = null;
@@ -2158,6 +2464,25 @@
 
         $('btn-share').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu('share'); });
         $('btn-ai').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu('ai'); });
+        $('btn-more').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu('more'); });
+        $('menu-more').addEventListener('click', (e) => {
+            const item = e.target.closest('[data-more]');
+            if (!item) return;
+            const what = item.dataset.more;
+            if (what === 'comments') openComments();
+            else if (what === 'history') openHistory();
+            else if (what === 'approve') toggleApproval();
+            else if (what === 'present') openPresenter();
+            else if (what === 'print') printNote();
+        });
+        $('comment-send').addEventListener('click', sendComment);
+        $('comments-list').addEventListener('click', (e) => { const b = e.target.closest('[data-cmt]'); if (b) commentAction(b); });
+        $('comment-anchor').addEventListener('click', (e) => { const b = e.target.closest('[data-cmt]'); if (b) commentAction(b); });
+        $('history-list').addEventListener('click', (e) => { const b = e.target.closest('[data-version]'); if (b) pickVersion(b.dataset.version); });
+        $('history-view').addEventListener('click', (e) => { const b = e.target.closest('[data-hist-show]'); if (b && state.history) { state.history.show = b.dataset.histShow; renderHistory(); } });
+        $('history-actions').addEventListener('click', (e) => { if (e.target.closest('[data-hist-restore]')) restoreVersion(); });
+        $('presenter').addEventListener('click', (e) => { const b = e.target.closest('[data-pv]'); if (b) presenterAction(b.dataset.pv); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('presenter').classList.contains('hidden')) closePresenter(); });
         $('menu-ai').addEventListener('click', (e) => {
             const item = e.target.closest('[data-ai]');
             if (!item) return;

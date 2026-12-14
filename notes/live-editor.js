@@ -749,6 +749,7 @@
         }
         return { left: rect.left, top: rect.top, height: rect.height || 22 };
       },
+      range: (start, end) => rangeFor(start, end),
       highlight(start, end) {
         if (!hl) return;
         if (start == null) { hl.delete('ai-edit'); return; }
