@@ -23,6 +23,10 @@
         memory: 'What the AI remembers'
     };
 
+    const RAW_KEY = 'chowaniec_notes_raw';
+    let live = null;              // the live (formatted) editor; null until started or if it failed to load
+    const isRaw = () => { try { return localStorage.getItem(RAW_KEY) === '1'; } catch (e) { return false; } };
+
     const state = {
         user: null,
         notes: [],
@@ -594,10 +598,50 @@
         history.replaceState(null, '', url.pathname + url.search + url.hash);
     }
 
+    // --- LIVE EDITOR ---
+    function setupLive() {
+        if (!window.NotesLiveEditor || live) { applyRaw(); return; }
+        try {
+            live = window.NotesLiveEditor.create({
+                textarea: $('note-body'),
+                host: $('live-host'),
+                renderBlock: (el, md) => { el.classList.add('md-preview'); setMarkdownHtml(el, md); },
+                canToggle: () => false,
+                onShortcut: (kind) => { if (kind) applyFormat(kind); }
+            });
+        } catch (e) {
+            console.error('Live editor failed', e);
+            live = null;
+        }
+        applyRaw();
+    }
+
+    function applyRaw() {
+        const raw = isRaw() || !live;
+        $('btn-raw').setAttribute('aria-checked', String(raw));
+        $('btn-raw').classList.toggle('hidden', !live);
+        $('note-body').classList.toggle('hidden', !raw);
+        $('live-host').classList.toggle('hidden', raw);
+        $('write-label').textContent = raw ? 'Markdown' : 'Note';
+        $('write-label').classList.toggle('font-mono', raw);
+        if (live && !raw) live.refresh();
+    }
+
+    // The focusable editor: the live one, or the plain textarea in raw mode.
+    function writer() {
+        return live && !isRaw() ? live.el : $('note-body');
+    }
+
     // --- EDITOR ---
     function applyView() {
         let view = state.view;
         if (view === 'split' && !isDesktop()) view = 'edit';
+        $('btn-raw').addEventListener('click', () => {
+            try { localStorage.setItem(RAW_KEY, isRaw() ? '0' : '1'); } catch (e) { /* storage blocked */ }
+            applyRaw();
+            if (state.view === 'preview') { state.view = 'edit'; applyView(); }
+        });
+
         document.querySelectorAll('.view-tab').forEach((tab) => {
             const active = tab.dataset.view === view;
             tab.setAttribute('aria-selected', String(active));
@@ -736,6 +780,7 @@
         if (body.value !== n.markdown) body.value = n.markdown;
         title.readOnly = !editable;
         body.readOnly = !editable || state.liveLock;
+        if (live) live.setReadOnly(body.readOnly);
         $('readonly-banner').classList.toggle('hidden', editable);
         $('readonly-banner').classList.toggle('flex', !editable);
         $('readonly-text').textContent = !n.lockCheck
@@ -1224,6 +1269,20 @@
         const ta = $('note-body');
         if (!state.current || !canEdit(state.current) || ta.readOnly) return;
         if (state.view === 'preview') { state.view = 'edit'; applyView(); }
+        if (live && !isRaw()) {
+            // Do the change on the textarea at the live editor's caret, then show it in the live editor again.
+            const c = live.caret() || { start: ta.value.length, end: ta.value.length };
+            live.remember();
+            ta.setSelectionRange(c.start, c.end);
+            if (document.activeElement === live.el) live.el.blur();
+            formatTextarea(ta, kind);
+            live.focusAt(ta.selectionStart, ta.selectionEnd);
+            return;
+        }
+        formatTextarea(ta, kind);
+    }
+
+    function formatTextarea(ta, kind) {
         switch (kind) {
             case 'bold': return wrapSelection(ta, '**', '**', 'bold text');
             case 'italic': return wrapSelection(ta, '_', '_', 'italic text');
@@ -1531,7 +1590,7 @@
         $('note-title').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                $('note-body').focus();
+                writer().focus();
             }
         });
         $('note-body').addEventListener('keydown', (e) => {
@@ -1718,6 +1777,7 @@
         }
         started = true;
         configureSanitizer();
+        setupLive();
         bindEvents();
         renderUserChip();
         renderList();
