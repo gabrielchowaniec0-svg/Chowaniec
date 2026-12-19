@@ -8,9 +8,9 @@ const { json, getUser, dailyRequest, precheck } = require('../lib/common.js');
 const ROOM_LIFETIME_SECONDS = 4 * 60 * 60;
 
 exports.handler = async (event) => {
-  const rejection = precheck(event);
+  const rejection = await precheck(event);
   if (rejection) return rejection;
-  const user = getUser(event);
+  const user = await getUser(event);
   const exp = Math.floor(Date.now() / 1000) + ROOM_LIFETIME_SECONDS;
 
   const roomRes = await dailyRequest('/rooms', {

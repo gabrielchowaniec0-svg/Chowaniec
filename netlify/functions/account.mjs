@@ -12,7 +12,7 @@ export default async (req) => {
     return json(200, { paused: await pausedNames() });
   }
   // A switched-off account may still check in: that's how its app learns it is switched off.
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user || user.name === 'Guest') return json(401, { error: 'Please sign in again.' });
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
 

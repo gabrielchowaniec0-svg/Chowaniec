@@ -57,7 +57,7 @@ export async function notifyMeeting(user, body, origin) {
 }
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
   let body;

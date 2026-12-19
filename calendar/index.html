@@ -8,7 +8,6 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <script src="/pwa.js" defer></script>
     <title>Chowaniec Calendar</title>
-    <link rel="preconnect" href="https://cdn.tailwindcss.com">
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +16,6 @@
     <link rel="stylesheet" href="/design-extra.css">
     <script src="/theme.js"></script><script src="/loader.js"></script>
 
-    <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@1.55.0/dist/umd/lucide.min.js" defer></script>
     <script src="../passwords.js"></script>
     <script src="../auth-gate.js"></script>
@@ -94,6 +92,7 @@
         @keyframes cal-sheet-in { from { transform: translateY(40px); opacity: 0; } }
         .spin { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
     </style>
+    <link rel="stylesheet" href="/tailwind.css">
 </head>
 <body class="min-h-screen flex flex-col">
     <div class="ch-glow" aria-hidden="true"><i></i><i></i><i></i></div>

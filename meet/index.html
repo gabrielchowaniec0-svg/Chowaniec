@@ -8,7 +8,6 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <script src="/pwa.js" defer></script>
   <title>Chowaniec Meet</title>
-  <link rel="preconnect" href="https://cdn.tailwindcss.com">
   <link rel="preconnect" href="https://unpkg.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,8 +15,6 @@
   <link rel="stylesheet" href="/design.css">
   <script src="/theme.js"></script><script src="/loader.js"></script>
 
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@1.55.0/dist/umd/lucide.min.js"></script>
   <!-- Daily.co SDK -->
@@ -86,6 +83,7 @@
     #lobby-brief { color: var(--ch-text); }
     @media (prefers-reduced-motion: no-preference) { html:not([data-motion="reduced"]) #lobby-screen:not(.hidden) > .lobby-card { animation: ch-enter var(--ch-dur-4) var(--ch-ease-out) both; } }
   </style>
+    <link rel="stylesheet" href="/tailwind.css">
 </head>
 <body class="h-[100dvh] w-screen overflow-hidden flex flex-col justify-between selection:bg-sky-500/20 relative">
 

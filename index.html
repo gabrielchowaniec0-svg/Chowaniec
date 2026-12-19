@@ -80,6 +80,7 @@
 
       /* ---------- widgets (masonry-ish columns) ---------- */
       .hub-widgets { display: flex; align-items: flex-start; gap: 16px; }
+      @media (max-width: 759px) { .hub-widgets { flex-direction: column; align-items: stretch; } }
       .w-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
       @media (min-width: 760px) { .hub-widgets, .w-col { gap: 20px; } }
       .hub-widgets .ch-card { padding: 20px; }
@@ -577,7 +578,7 @@
         const input = $('passcode-input'), error = $('passcode-error'), box = $('passcode-box');
         const entered = input.value.trim();
         const user = await window.checkChowaniecPasscode(entered);
-        if (user) {
+        if (user && user.key) {
           setAuthenticated(user);
           const action = pendingAction;
           closePasscodeModal();
@@ -686,7 +687,7 @@
         { label: 'Add event', href: '/calendar/?add=1', icon: 'calendarPlus', c: '#ea580c' }
       ];
       function renderQuick() {
-        $('quick').innerHTML = QUICK.map((q, i) => `<a class="hub-qa ch-enter" style="--i:${i};--c:${q.c}" href="${q.href}"><span class="hub-qa__ic">${ic(q.icon, 26)}</span><span>${q.label}</span></a>`).join('');
+        $('quick').innerHTML = QUICK.map((q, i) => `<a class="hub-qa" style="--c:${q.c}" href="${q.href}"><span class="hub-qa__ic">${ic(q.icon, 26)}</span><span>${q.label}</span></a>`).join('');
       }
 
       // Today & next: calendar + birthdays
@@ -1038,6 +1039,13 @@
         if (!box || $('home-in').hidden) return;
         const n = innerWidth >= 1240 ? 3 : innerWidth >= 760 ? 2 : 1;
         const cards = CARD_IDS.map((id) => $(id));
+        // Phones: one column in the page's own order, so nothing is ever moved (moving a card replays its fade-in).
+        if (n === 1) {
+          if (box.querySelector('.w-col')) { cards.forEach((c) => box.appendChild(c)); box.querySelectorAll('.w-col').forEach((o) => o.remove()); }
+          layoutKey = '';
+          return;
+        }
+        if (layoutKey) cards.forEach((c) => c.classList.remove('ch-enter'));
         const heights = cards.map((c) => (c.hidden ? 0 : c.offsetHeight || 200));
         const cols = Array.from({ length: n }, () => ({ h: 0, ids: [] }));
         cards.forEach((c, i) => { if (c.hidden) return; const col = cols.reduce((a, b) => (b.h < a.h - 1 ? b : a)); col.ids.push(i); col.h += heights[i] + 20; });
@@ -1056,10 +1064,35 @@
       if (window.ResizeObserver) { const ro = new ResizeObserver(relayout); CARD_IDS.forEach((id) => ro.observe($(id))); }
       setTimeout(() => CARD_IDS.forEach((id) => $(id).classList.remove('ch-enter')), 1400);
 
-      let homeLoaded = false, lastRefresh = 0;
+      // The home screen remembers its cards (which ones show, and what they said) and draws them straight away
+      // on the next visit, then quietly swaps in fresh data. No cards popping in, vanishing or jumping around.
+      const homeCacheKey = () => 'chowaniec_home_v1:' + ((me() || {}).name || '');
+      function saveHomeCache() {
+        try {
+          const data = { at: Date.now(), cards: {} };
+          CARD_IDS.forEach((id) => { const c = $(id); data.cards[id] = { hidden: c.hidden, html: c.hidden ? '' : body(id).innerHTML }; });
+          localStorage.setItem(homeCacheKey(), JSON.stringify(data));
+        } catch (e) { /* storage full or blocked */ }
+      }
+      function restoreHomeCache() {
+        try {
+          const data = JSON.parse(localStorage.getItem(homeCacheKey()) || 'null');
+          if (!data || !data.cards || Date.now() - data.at > 7 * 86400000) return false;
+          CARD_IDS.forEach((id) => {
+            const c = data.cards[id];
+            if (!c) return;
+            $(id).hidden = !!c.hidden;
+            if (!c.hidden && c.html) body(id).innerHTML = c.html;
+            $(id).classList.remove('ch-enter');
+          });
+          return true;
+        } catch (e) { return false; }
+      }
+      let homeLoaded = false, lastRefresh = 0, saveTimer = null;
       function loadDashboard() {
         lastRefresh = Date.now();
-        const done = (p, fail) => p.catch(fail).finally(relayout);
+        const pending = [];
+        const done = (p, fail) => { const q = p.catch(fail).finally(relayout); pending.push(q); return q; };
         done(loadSoon(), () => { $('w-soon').hidden = true; });
         done(loadTasks(), () => { $('w-tasks').hidden = true; });
         done(loadVideos(), () => { $('w-videos').hidden = true; });
@@ -1068,15 +1101,17 @@
         done(loadGames(), () => { body('w-games').innerHTML = `<a class="ch-btn ch-btn--primary ch-btn--block" href="/games/">${ic('play', 18)}Play</a>`; });
         done(loadXp(), () => { $('w-xp').hidden = true; });
         loadLocation();
-        Promise.resolve(loadWeather(false)).finally(relayout);
+        pending.push(Promise.resolve(loadWeather(false)).finally(relayout));
         relayout();
+        // Remember the cards once they've all had their say.
+        Promise.allSettled(pending).then(() => { clearTimeout(saveTimer); saveTimer = setTimeout(saveHomeCache, 300); });
       }
       function renderHome() {
         const on = isAuthenticated() && !!me();
         $('home-out').hidden = on;
         $('home-in').hidden = !on;
         greet();
-        if (on && !homeLoaded) { homeLoaded = true; renderQuick(); loadDashboard(); }
+        if (on && !homeLoaded) { homeLoaded = true; renderQuick(); if (restoreHomeCache()) { $('home-in').querySelectorAll('.hub-hello.ch-enter').forEach((el) => el.classList.remove('ch-enter')); layoutWidgets(); } loadDashboard(); }
         if (!on) homeLoaded = false;
         updateLockBtn();
         paintIcons();

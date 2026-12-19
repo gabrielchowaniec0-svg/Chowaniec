@@ -6,7 +6,7 @@ import { getUser, json } from '../lib/auth.mjs';
 import { searchEverything } from '../lib/search.mjs';
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   if (req.method !== 'GET') return json(405, { error: 'Method not allowed' });
   const q = (new URL(req.url).searchParams.get('q') || '').slice(0, 100);

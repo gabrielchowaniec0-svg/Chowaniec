@@ -7,7 +7,6 @@
     <meta name="theme-color" content="#000000">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <title>Settings</title>
-    <link rel="preconnect" href="https://cdn.tailwindcss.com">
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,12 +16,12 @@
     <script src="/theme.js"></script><script src="/loader.js"></script>
 
     <script src="/pwa.js" defer></script>
-    <!-- Tailwind is only used by the shared passcode box -->
-    <script src="https://cdn.tailwindcss.com" defer></script>
+    <script src="/passkey.js" defer></script>
     <script src="../passwords.js"></script>
     <script src="../auth-gate.js"></script>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
     <link rel="stylesheet" href="/settings/settings.css">
+    <link rel="stylesheet" href="/tailwind.css">
 </head>
 <body>
 <div id="app-root">
@@ -161,9 +160,23 @@
                 <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
             </a>
             <div class="row">
-                <div class="grow"><div class="t">Changing your passcode</div>
-                    <div class="s">Passcodes are set by the family heads for now, so ask one of them to change yours. Changing it yourself here is something we can add later.</div></div>
+                <div class="grow"><div class="t">Passcode</div><div class="s" id="pc-status">Checking&hellip;</div></div>
+                <button type="button" class="btn" id="btn-pc-change">Change</button>
             </div>
+            <form id="pc-form" class="hidden" novalidate style="padding:4px 0 14px">
+                <div class="timefield" style="margin-bottom:10px"><label for="pc-current">Current passcode</label><input type="password" id="pc-current" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+                <div class="timefield" style="margin-bottom:10px"><label for="pc-new">New passcode (at least 4 letters or numbers)</label><input type="password" id="pc-new" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+                <div class="timefield" style="margin-bottom:10px"><label for="pc-new2">Type the new one again</label><input type="password" id="pc-new2" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+                <label class="s" style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="pc-show" style="width:20px;height:20px"> Show what I typed</label>
+                <p class="s" id="pc-error" style="color:var(--ch-danger);font-weight:600" hidden></p>
+                <div class="actions" style="margin-top:4px"><button type="submit" class="btn solid" id="btn-pc-save">Save new passcode</button><button type="button" class="btn" id="btn-pc-cancel">Cancel</button></div>
+                <p class="s" style="margin-top:10px">Saving signs you out on your other phones and computers. Sign in there with the new passcode.</p>
+            </form>
+            <div class="row" id="bio-row" hidden>
+                <div class="grow"><div class="t" id="bio-t">Face ID</div><div class="s" id="bio-s"></div></div>
+                <button type="button" class="btn" id="btn-bio">Turn on</button>
+            </div>
+            <div id="bio-list"></div>
         </section>
 
         <section class="card" aria-labelledby="h-app">
@@ -278,6 +291,79 @@ document.getElementById('btn-whats-new').addEventListener('click', function () {
         }).catch(function () { $('notif-summary').textContent = ''; });
     }
     S.whenSignedIn(start);
+})();
+</script>
+<script>
+// Passcode and Face ID / fingerprint (netlify/functions/auth.mjs)
+(function () {
+    var API = '/.netlify/functions/auth';
+    var $ = function (id) { return document.getElementById(id); };
+    var u = window.getChowaniecUser && window.getChowaniecUser();
+    if (!u || !u.key || u.name === 'Guest' || !$('pc-status')) return;
+    function call(body) {
+        return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Chowaniec-Key': window.getChowaniecUser().key }, body: JSON.stringify(body), cache: 'no-store' })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || 'Something went wrong.'); return d; }); });
+    }
+    var day = function (t) { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }); };
+    var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    function load() {
+        call({ action: 'status' }).then(function (st) {
+            $('pc-status').textContent = st.custom
+                ? (st.changedBy && st.changedBy !== u.name ? st.changedBy + ' set your passcode on ' + day(st.changedAt) + '.' : 'You chose your own passcode on ' + day(st.changedAt) + '.')
+                : 'You\u2019re using the passcode the family gave you. Choose your own to keep your account safe.';
+            var pk = window.ChowaniecPasskey;
+            var list = st.passkeys || [];
+            $('bio-list').innerHTML = list.map(function (k) {
+                return '<div class="row"><div class="grow"><div class="t" style="font-weight:500">' + esc(k.device || 'Phone') + '</div><div class="s">Set up ' + day(k.createdAt) + (k.lastUsed ? ' \u00b7 last used ' + day(k.lastUsed) : '') + '</div></div><button type="button" class="btn danger" data-pk="' + esc(k.id) + '">Remove</button></div>';
+            }).join('');
+            if (!pk) return;
+            pk.available().then(function (ok) {
+                var L = pk.label();
+                $('bio-t').textContent = L.charAt(0).toUpperCase() + L.slice(1);
+                var here = false;
+                try { here = !!localStorage.getItem('chowaniec_passkey_here:' + u.name) && list.length > 0; } catch (e) { /* ignore */ }
+                $('bio-s').textContent = !ok ? 'This phone can\u2019t use ' + L + ' here.' : here ? 'On for this phone. You can sign in with ' + L + '.' : 'Sign in with ' + L + ' instead of typing your passcode.';
+                $('btn-bio').hidden = !ok || here;
+                $('bio-row').hidden = false;
+            });
+        }).catch(function (e) { $('pc-status').textContent = e.message; });
+    }
+    $('btn-pc-change').onclick = function () { $('pc-form').classList.remove('hidden'); this.hidden = true; $('pc-current').focus(); };
+    $('btn-pc-cancel').onclick = function () { $('pc-form').classList.add('hidden'); $('btn-pc-change').hidden = false; $('pc-error').hidden = true; };
+    $('pc-show').onchange = function () { ['pc-current', 'pc-new', 'pc-new2'].forEach(function (id) { $(id).type = $('pc-show').checked ? 'text' : 'password'; }); };
+    $('pc-form').onsubmit = function (e) {
+        e.preventDefault();
+        var err = $('pc-error');
+        var say = function (t) { err.textContent = t; err.hidden = false; };
+        err.hidden = true;
+        if ($('pc-new').value.trim().length < 4) return say('Use at least 4 letters or numbers.');
+        if ($('pc-new').value !== $('pc-new2').value) return say('The two new passcodes don\u2019t match.');
+        $('btn-pc-save').disabled = true;
+        call({ action: 'change', current: $('pc-current').value, next: $('pc-new').value }).then(function (d) {
+            window.setChowaniecSession(Object.assign({}, d.user, { key: d.key }));
+            ['pc-current', 'pc-new', 'pc-new2'].forEach(function (id) { $(id).value = ''; });
+            $('btn-pc-cancel').onclick();
+            load();
+            var t = $('toast'); if (t) { t.textContent = 'New passcode saved'; t.className = 'toast'; setTimeout(function () { t.classList.add('hidden'); }, 2400); }
+        }).catch(function (e2) { say(e2.message); }).finally(function () { $('btn-pc-save').disabled = false; });
+    };
+    $('btn-bio').onclick = function () {
+        var b = this;
+        b.disabled = true;
+        window.ChowaniecPasskey.register().then(function (r) {
+            if (r.error) alert(r.error);
+            load();
+        }).finally(function () { b.disabled = false; });
+    };
+    $('bio-list').onclick = function (e) {
+        var b = e.target.closest('[data-pk]');
+        if (!b || !confirm('Remove this? You\u2019ll sign in with your passcode on that phone.')) return;
+        call({ action: 'passkey-remove', id: b.dataset.pk }).then(function () {
+            try { localStorage.removeItem('chowaniec_passkey_here:' + u.name); } catch (x) { /* ignore */ }
+            load();
+        });
+    };
+    if (document.readyState === 'complete') load(); else window.addEventListener('load', load);
 })();
 </script>
 </body>

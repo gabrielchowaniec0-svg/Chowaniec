@@ -8,6 +8,9 @@
 //   POST { action: 'quiet-hours', name, quietHours: { on, start, end } }
 //   POST { action: 'sign-out', name }                                 sign them out on every device
 //   POST { action: 'forget-device', name, id }
+//   POST { action: 'set-passcode', name, passcode }                   give them a new passcode (signs them out everywhere)
+//   POST { action: 'reset-passcode', name }                           back to their original passcode
+//   POST { action: 'remove-passkeys', name }                          turn off Face ID / fingerprint on all their phones
 import { getUser, json } from '../lib/auth.mjs';
 import {
   isAdmin, accountList, accountByName, getControl, isEnabledIn, setEnabled, signOutEverywhere,
@@ -15,6 +18,7 @@ import {
 } from '../lib/accounts.mjs';
 import { getSettings, saveSettings } from '../lib/user-settings.mjs';
 import { pushConfig, sendPush } from '../lib/push.mjs';
+import { getState, setPasscode, resetPasscode, validNewPasscode, passcodeTaken, PASSCODE_RULE, endSessions, listSessions, getPasskeys, savePasskeys } from '../lib/credentials.mjs';
 
 const PROMPT_PUSH = {
   install: { title: 'Gabriel: install the app', body: 'Open Chowaniec and follow the steps to add it to your home screen.' },
@@ -24,7 +28,8 @@ const PROMPT_PUSH = {
 };
 
 async function person(acc, control) {
-  const [devices, prompts, settings, remote] = await Promise.all([getDevices(acc.name), getPrompts(acc.name), getSettings(acc.name), getRemote(acc.name)]);
+  const [devices, prompts, settings, remote, auth, passkeys, sessions] = await Promise.all([getDevices(acc.name), getPrompts(acc.name), getSettings(acc.name), getRemote(acc.name), getState(), getPasskeys(acc.name), listSessions(acc.name)]);
+  const pc = auth.passcodes[acc.name];
   return {
     ...acc,
     enabled: isEnabledIn(control, acc.name),
@@ -32,12 +37,16 @@ async function person(acc, control) {
     devices: Object.values(devices).sort((a, b) => b.lastSeen - a.lastSeen),
     prompts: prompts.slice(-10).reverse(),
     settings: { notifications: settings.notifications },
-    remote
+    remote,
+    passcode: pc ? { custom: true, changedAt: pc.changedAt, by: pc.by } : { custom: false },
+    firstSignIn: !!auth.offered[acc.name],
+    passkeys: passkeys.map((k) => ({ device: k.device, createdAt: k.createdAt, lastUsed: k.lastUsed || 0 })),
+    sessions: sessions.length
   };
 }
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   if (!isAdmin(user)) return json(403, { error: 'Only Gabriel can manage accounts.' });
 
@@ -95,7 +104,27 @@ export default async (req) => {
       await saveSettings(name, { ...current, notifications: { ...current.notifications, quietHours: { ...current.notifications.quietHours, ...q } } });
       return json(200, { ok: true });
     }
+    case 'set-passcode': {
+      const passcode = typeof body.passcode === 'string' ? body.passcode : '';
+      if (!validNewPasscode(passcode)) return json(400, { error: PASSCODE_RULE });
+      if (await passcodeTaken(passcode, name)) return json(400, { error: 'Someone else already uses that passcode. Choose another.' });
+      await setPasscode(name, passcode, user.name);
+      await endSessions(name);
+      await signOutEverywhere(name);
+      return json(200, { ok: true });
+    }
+    case 'reset-passcode': {
+      await resetPasscode(name);
+      await endSessions(name);
+      await signOutEverywhere(name);
+      return json(200, { ok: true });
+    }
+    case 'remove-passkeys': {
+      await savePasskeys(name, []);
+      return json(200, { ok: true });
+    }
     case 'sign-out': {
+      await endSessions(name);
       await signOutEverywhere(name);
       return json(200, { ok: true });
     }

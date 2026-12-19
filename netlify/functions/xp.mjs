@@ -11,7 +11,7 @@ import { getUser, json } from '../lib/auth.mjs';
 import { meView, boardView, profileView, pastSeasons, closeSeasons, isPerson, RULES, TITLES, xpForLevel, titleFor } from '../lib/xp.mjs';
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   if (req.method !== 'GET') return json(405, { error: 'XP is earned by playing, not posted.' });
   const url = new URL(req.url);

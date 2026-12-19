@@ -32,7 +32,7 @@ async function notify(names, payload, exclude) {
 }
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   const url = new URL(req.url);
   const q = (k) => url.searchParams.get(k);

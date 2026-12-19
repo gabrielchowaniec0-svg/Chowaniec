@@ -82,7 +82,7 @@ async function aiSync(user, noteId) {
 }
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   try {
     if (req.method === 'GET') return json(200, view(await getBoard()));

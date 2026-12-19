@@ -32,7 +32,7 @@ export default async (req) => {
       return json(200, await personalTick(String(token), String(body.task || ''), !!body.done));
     }
 
-    const user = getUser(req);
+    const user = await getUser(req);
     if (!user) return json(401, { error: 'Please sign in again.' });
     if (req.method === 'GET') {
       const id = url.searchParams.get('id');

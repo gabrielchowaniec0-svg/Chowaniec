@@ -5,7 +5,7 @@ const { json, getUser, dailyRequest, precheck, ROOM_NAME_PATTERN } = require('..
 const TOKEN_LIFETIME_SECONDS = 12 * 60 * 60;
 
 exports.handler = async (event) => {
-  const rejection = precheck(event);
+  const rejection = await precheck(event);
   if (rejection) return rejection;
 
   let body;
@@ -32,7 +32,7 @@ exports.handler = async (event) => {
   }
   const { url } = await roomRes.json();
 
-  const user = getUser(event);
+  const user = await getUser(event);
   const userName = (typeof body.userName === 'string' ? body.userName.trim() : '').slice(0, 40) || user.name;
 
   const res = await dailyRequest('/meeting-tokens', {

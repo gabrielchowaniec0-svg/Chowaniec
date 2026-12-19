@@ -81,14 +81,33 @@ if (typeof window !== 'undefined') {
     }
 
     // Resolves to { name, host } for a valid passcode, or null.
-    window.checkChowaniecPasscode = async function (passcode) {
+    // Checks a passcode with the server (people can choose their own passcode, so the list above isn't the whole story).
+    // `name` (optional) is who is signing in. Returns the user ({ key, name, host, limited, firstTime }),
+    // null for a wrong passcode, or { error } when the server says no for another reason (too many tries, switched off).
+    // Without a connection it falls back to the original passcodes.
+    window.checkChowaniecPasscode = async function (passcode, name) {
+      if (location.protocol !== 'file:') {
+        try {
+          const res = await fetch('/.netlify/functions/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'signin', passcode, name: name || undefined }),
+            cache: 'no-store'
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.key && data.user) return Object.assign({ key: data.key, firstTime: !!data.firstTime, custom: !!data.custom }, data.user);
+          if (res.status === 401) return null;
+          if (data.error) return { error: data.error, paused: !!data.paused };
+        } catch (e) {
+          // offline: use the original passcodes below
+        }
+      }
       const hashes = window.CHOWANIEC_CONFIG.PASSCODE_HASHES;
       const hash = await sha256Hex(passcode);
-      return Object.prototype.hasOwnProperty.call(hashes, hash) ? Object.assign({ key: hash }, hashes[hash]) : null;
+      const hit = Object.prototype.hasOwnProperty.call(hashes, hash) ? Object.assign({ key: hash }, hashes[hash]) : null;
+      return hit && (!name || hit.name === name) ? hit : null;
     };
 
-    // Sign-ins are remembered for 180 days in a cookie holding the passcode's hash (never the
-    // passcode itself). It is checked against the list above on every page load.
     const AUTH_COOKIE = 'chowaniec_auth';
     const AUTH_COOKIE_MAX_AGE = 180 * 24 * 60 * 60;
 
@@ -102,14 +121,35 @@ if (typeof window !== 'undefined') {
       document.cookie = `${AUTH_COOKIE}=${key || ''}; Max-Age=${maxAge}; Path=/; SameSite=Lax${secure}`;
     }
 
+    // Sign-in keys that aren't an original passcode's hash (a chosen passcode, Face ID or fingerprint) are
+    // remembered here too, so the app knows who they belong to after it is closed.
+    const ACCOUNT_KEY = 'chowaniec_account';
+    const plainUser = (u) => ({ key: u.key, name: u.name, host: !!u.host, limited: !!u.limited });
+    function rememberedAccount(key) {
+      try {
+        const a = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null');
+        return a && a.key === key && a.name ? a : null;
+      } catch (e) { return null; }
+    }
+
     window.setChowaniecSession = function (user) {
+      user = plainUser(user);
       sessionStorage.setItem('chowaniec_authenticated', 'true');
       sessionStorage.setItem('chowaniec_user', JSON.stringify(user));
+      try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(user)); } catch (e) { /* storage blocked */ }
       if (user && user.key) writeAuthCookie(user.key, AUTH_COOKIE_MAX_AGE);
       try { localStorage.setItem('chowaniec_signed_in_at', String(Date.now())); } catch (e) { /* storage blocked */ }
     };
 
     window.clearChowaniecSession = function () {
+      // A chosen-passcode or Face ID sign-in is ended on the server too.
+      try {
+        const current = JSON.parse(sessionStorage.getItem('chowaniec_user') || 'null');
+        if (current && current.key && !Object.prototype.hasOwnProperty.call(CHOWANIEC_PASSCODE_HASHES, current.key) && location.protocol !== 'file:') {
+          fetch('/.netlify/functions/auth', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Chowaniec-Key': current.key }, body: JSON.stringify({ action: 'signout' }) }).catch(() => {});
+        }
+      } catch (e) { /* ignore */ }
+      try { localStorage.removeItem(ACCOUNT_KEY); } catch (e) { /* ignore */ }
       sessionStorage.removeItem('chowaniec_authenticated');
       sessionStorage.removeItem('chowaniec_user');
       writeAuthCookie('', 0);
@@ -141,12 +181,15 @@ if (typeof window !== 'undefined') {
         }
         const key = readAuthCookie();
         if (!key) return;
-        if (!Object.prototype.hasOwnProperty.call(CHOWANIEC_PASSCODE_HASHES, key)) {
+        let restored = null;
+        if (Object.prototype.hasOwnProperty.call(CHOWANIEC_PASSCODE_HASHES, key)) restored = Object.assign({ key }, CHOWANIEC_PASSCODE_HASHES[key]);
+        else restored = rememberedAccount(key);
+        if (!restored) {
           writeAuthCookie('', 0);
           return;
         }
         sessionStorage.setItem('chowaniec_authenticated', 'true');
-        sessionStorage.setItem('chowaniec_user', JSON.stringify(Object.assign({ key }, CHOWANIEC_PASSCODE_HASHES[key])));
+        sessionStorage.setItem('chowaniec_user', JSON.stringify(restored));
         // Refresh the expiry so regular visitors stay signed in.
         writeAuthCookie(key, AUTH_COOKIE_MAX_AGE);
       } catch (e) {

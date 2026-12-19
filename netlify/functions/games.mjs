@@ -59,7 +59,7 @@ export default async (req) => {
 };
 
 async function handle(req) {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   const url = new URL(req.url);
   const q = (k) => url.searchParams.get(k);
