@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en" class="ch-ui" data-appnav="off">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Sign in · Chowaniec</title>
+    <meta name="description" content="Sign in to the Chowaniec family portal.">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0a0a0a">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="/theme.css">
+    <link rel="stylesheet" href="/design.css">
+    <script src="/theme.js"></script>
+    <script src="/passwords.js"></script>
+    <script src="/pwa.js" defer></script>
+    <style>
+        body { min-height: 100vh; min-height: 100dvh; background: var(--page-bg, var(--ch-bg)); color: var(--ch-text); }
+        .si { width: 100%; max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 32px) 16px calc(env(safe-area-inset-bottom, 0px) + 40px); }
+        .si-brand { width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+            color: var(--ch-accent-ink, #fff); font: 600 28px/1 var(--ch-font-display);
+            background: linear-gradient(150deg, color-mix(in srgb, var(--ch-accent) 72%, #fff), var(--ch-accent));
+            box-shadow: inset 0 -2px 0 rgba(0,0,0,.14), 0 12px 24px -10px color-mix(in srgb, var(--ch-accent) 70%, transparent); }
+        .si h1 { text-align: center; font: 400 calc(32px * var(--ts, 1))/1.15 var(--ch-font-display); letter-spacing: -.015em; margin-bottom: 8px; }
+        .si-lead { text-align: center; color: var(--ch-muted); font-size: calc(16px * var(--ts, 1)); line-height: 1.45; margin-bottom: 26px; }
+        .si-group { font: 600 calc(13px * var(--ts, 1))/1 var(--ch-font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ch-muted); margin: 22px 4px 10px; }
+        .si-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+        .si-person { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px 14px; border-radius: var(--ch-r-lg, 22px); cursor: pointer; text-align: left;
+            background: var(--ch-glass-strong, var(--ch-surface)); border: 1px solid var(--ch-glass-border, var(--ch-line)); box-shadow: var(--ch-shadow-1);
+            font: 600 calc(18px * var(--ts, 1))/1.2 var(--ch-font-ui); color: var(--ch-text); -webkit-tap-highlight-color: transparent;
+            transition: transform var(--ch-dur-2, .2s) var(--ch-ease-spring, ease), border-color var(--ch-dur-2, .2s) ease; }
+        .si-person:hover { border-color: var(--ch-line-strong); }
+        .si-person:active { transform: scale(.97); }
+        .si-person:focus-visible { outline: none; box-shadow: var(--ch-focus); }
+        .si-person .ch-avatar { width: 46px; height: 46px; font-size: calc(19px * var(--ts, 1)); }
+        .si-person span:last-child { min-width: 0; overflow-wrap: anywhere; }
+        .si-link { display: block; margin: 26px auto 0; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; cursor: pointer;
+            color: var(--ch-accent-text, var(--ch-accent)); font: 600 calc(15px * var(--ts, 1))/1 var(--ch-font-ui); }
+        .si-link:focus-visible { outline: none; box-shadow: var(--ch-focus); }
+        .si-card { padding: 28px 20px 22px; border-radius: var(--ch-r-xl, 28px); background: var(--ch-glass-strong, var(--ch-surface)); border: 1px solid var(--ch-glass-border, var(--ch-line)); box-shadow: var(--ch-shadow-3, var(--ch-shadow-1)); }
+        .si-who { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 22px; text-align: center; }
+        .si-who .ch-avatar { width: 76px; height: 76px; font-size: calc(30px * var(--ts, 1)); }
+        .si-who h1 { margin: 0; }
+        .si-row { display: flex; gap: 8px; }
+        .si-row .ch-input { flex: 1; min-width: 0; min-height: 56px; font-size: calc(20px * var(--ts, 1)); letter-spacing: .08em; }
+        .si-show { flex: none; min-width: 76px; }
+        .si-help { color: var(--ch-muted); font-size: calc(14px * var(--ts, 1)); line-height: 1.45; margin-top: 8px; }
+        .si-error { color: var(--ch-danger); font-weight: 600; font-size: calc(15px * var(--ts, 1)); margin-top: 10px; }
+        .si-submit { margin-top: 18px; min-height: 56px; font-size: calc(18px * var(--ts, 1)); }
+        .si-sizes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 18px 0 6px; }
+        .si-size { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 96px; padding: 10px; border-radius: var(--ch-r-lg, 22px); cursor: pointer;
+            background: var(--ch-surface-2); border: 2px solid transparent; color: var(--ch-text); font: 500 15px/1.2 var(--ch-font-ui); -webkit-tap-highlight-color: transparent; }
+        .si-size b { font: 600 var(--aa)/1 var(--ch-font-display); }
+        .si-size[aria-pressed="true"] { border-color: var(--ch-accent); background: var(--ch-accent-soft, var(--ch-surface)); }
+        .si-size:focus-visible { outline: none; box-shadow: var(--ch-focus); }
+        .si-sample { margin-top: 14px; padding: 14px 16px; border-radius: 18px 18px 18px 6px; background: var(--ch-surface-2); font-size: calc(16px * var(--ts, 1)); line-height: 1.4; }
+        .si-sample small { display: block; color: var(--ch-muted); font-size: calc(13px * var(--ts, 1)); margin-bottom: 4px; font-weight: 600; }
+        .shake { animation: si-shake .35s ease-in-out; }
+        @keyframes si-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+        @keyframes si-in { from { opacity: 0; transform: translateY(12px); } }
+        @media (prefers-reduced-motion: no-preference) { html:not([data-motion="reduced"]) .si-step:not([hidden]) { animation: si-in .4s var(--ch-ease-out, ease) both; } }
+    </style>
+</head>
+<body>
+<main class="si" id="main">
+    <div class="si-brand" aria-hidden="true">C</div>
+
+    <section class="si-step" id="step-who" aria-labelledby="who-title">
+        <h1 id="who-title">Who&rsquo;s signing in?</h1>
+        <p class="si-lead">Tap your name, then type your passcode. You&rsquo;ll stay signed in on this phone.</p>
+        <h2 class="si-group" id="h-family">Family</h2>
+        <div class="si-grid" id="grid-family" role="list" aria-labelledby="h-family"></div>
+        <h2 class="si-group" id="h-trip">Dominican Republic trip</h2>
+        <div class="si-grid" id="grid-trip" role="list" aria-labelledby="h-trip"></div>
+        <button type="button" class="si-link" id="btn-guest">Signing in as a guest</button>
+    </section>
+
+    <section class="si-step si-card" id="step-code" aria-labelledby="code-title" hidden>
+        <div class="si-who">
+            <span class="ch-avatar" id="code-avatar" aria-hidden="true"></span>
+            <h1 id="code-title"></h1>
+        </div>
+        <form id="code-form" novalidate>
+            <input type="text" id="code-user" name="username" autocomplete="username" hidden>
+            <label class="ch-label" for="code-input">Passcode</label>
+            <div class="si-row">
+                <input class="ch-input" type="password" id="code-input" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="code-help code-error">
+                <button type="button" class="ch-btn ch-btn--secondary si-show" id="btn-show" aria-controls="code-input" aria-pressed="false">Show</button>
+            </div>
+            <p class="si-help" id="code-help">The family heads (Gabriel, Victoria or Nicole) can tell you your passcode.</p>
+            <p class="si-error" id="code-error" role="alert" hidden></p>
+            <button type="submit" class="ch-btn ch-btn--primary ch-btn--block si-submit" id="btn-signin">Sign in</button>
+        </form>
+        <button type="button" class="si-link" id="btn-back"></button>
+    </section>
+
+    <section class="si-step si-card" id="step-size" aria-labelledby="size-title" hidden>
+        <h1 id="size-title">How big should the text be?</h1>
+        <p class="si-lead" style="margin-bottom:0">Pick what&rsquo;s easiest to read. You can change it any time in Settings.</p>
+        <div class="si-sizes" role="group" aria-labelledby="size-title" id="size-choices">
+            <button type="button" class="si-size" data-size="normal" style="--aa:22px"><b aria-hidden="true">Aa</b>Normal</button>
+            <button type="button" class="si-size" data-size="large" style="--aa:26px"><b aria-hidden="true">Aa</b>Large</button>
+            <button type="button" class="si-size" data-size="xl" style="--aa:30px"><b aria-hidden="true">Aa</b>Extra large</button>
+            <button type="button" class="si-size" data-size="huge" style="--aa:35px"><b aria-hidden="true">Aa</b>Huge</button>
+        </div>
+        <div class="si-sample" aria-hidden="true"><small>Preview</small>Landed safely! See you all at the beach tomorrow morning.</div>
+        <button type="button" class="ch-btn ch-btn--primary ch-btn--block si-submit" id="btn-size-done">Continue</button>
+    </section>
+</main>
+<script>
+(function () {
+    'use strict';
+    var $ = function (id) { return document.getElementById(id); };
+    var COLORS = ['#7c3aed', '#0d9488', '#db2777', '#2563eb', '#ea580c', '#16a34a', '#d97706', '#0284c7', '#dc2626', '#9333ea', '#0f766e'];
+    function colorFor(name) {
+        var h = 0;
+        for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+        return COLORS[h % COLORS.length];
+    }
+    function avatar(el, name) {
+        el.textContent = name.charAt(0).toUpperCase();
+        el.style.setProperty('--_c', colorFor(name));
+    }
+
+    // Where to go after signing in: ?next= (a page on this site), else home (or the trip chat).
+    function nextUrl(user) {
+        var next = new URLSearchParams(location.search).get('next') || '';
+        if (!/^\/(?!\/)/.test(next) || /^\/signin(\/|$)/.test(next)) next = '';
+        if (user.limited) return next && /^\/(group|messages|settings|get-the-app)(\/|\?|$)/.test(next) ? next : window.CHOWANIEC_LIMITED_HOME;
+        return next || '/';
+    }
+
+    // Already signed in? Go straight on.
+    var current = window.getChowaniecUser && window.getChowaniecUser();
+    if (current && current.key && sessionStorage.getItem('chowaniec_authenticated') === 'true') {
+        location.replace(nextUrl(current));
+        return;
+    }
+
+    var accounts = window.chowaniecAccounts();
+    var chosen = null;
+
+    function show(step) {
+        ['step-who', 'step-code', 'step-size'].forEach(function (id) { $(id).hidden = id !== step; });
+        window.scrollTo(0, 0);
+    }
+
+    function tile(acc) {
+        var wrap = document.createElement('div');
+        wrap.setAttribute('role', 'listitem');
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'si-person';
+        var av = document.createElement('span');
+        av.className = 'ch-avatar';
+        av.setAttribute('aria-hidden', 'true');
+        avatar(av, acc.name);
+        var label = document.createElement('span');
+        label.textContent = acc.name;
+        b.append(av, label);
+        b.addEventListener('click', function () { choose(acc); });
+        wrap.appendChild(b);
+        return wrap;
+    }
+    accounts.filter(function (a) { return a.name !== 'Guest'; }).forEach(function (a) {
+        $(a.limited ? 'grid-trip' : 'grid-family').appendChild(tile(a));
+    });
+    if (!$('grid-trip').children.length) { $('h-trip').hidden = true; $('grid-trip').hidden = true; }
+    $('btn-guest').hidden = !accounts.some(function (a) { return a.name === 'Guest'; });
+    $('btn-guest').addEventListener('click', function () { choose({ name: 'Guest' }); });
+
+    function choose(acc) {
+        chosen = acc;
+        var guest = acc.name === 'Guest';
+        avatar($('code-avatar'), acc.name);
+        $('code-title').textContent = guest ? 'Welcome, guest' : 'Hi, ' + acc.name;
+        $('code-user').value = acc.name;
+        $('code-input').value = '';
+        $('code-error').hidden = true;
+        $('code-help').textContent = guest ? 'Type the guest passcode the family gave you.' : 'The family heads (Gabriel, Victoria or Nicole) can tell you your passcode.';
+        $('btn-back').textContent = guest ? 'Choose your name instead' : 'Not ' + acc.name + '? Choose your name';
+        show('step-code');
+        setTimeout(function () { $('code-input').focus(); }, 60);
+    }
+    $('btn-back').addEventListener('click', function () { show('step-who'); });
+
+    $('btn-show').addEventListener('click', function () {
+        var input = $('code-input');
+        var showing = input.type === 'text';
+        input.type = showing ? 'password' : 'text';
+        this.textContent = showing ? 'Show' : 'Hide';
+        this.setAttribute('aria-pressed', String(!showing));
+        input.focus();
+    });
+
+    function fail(message) {
+        var err = $('code-error');
+        err.textContent = message;
+        err.hidden = false;
+        var card = $('step-code');
+        card.classList.remove('shake');
+        void card.offsetWidth;
+        card.classList.add('shake');
+        if (window.ChowaniecHaptics) window.ChowaniecHaptics.tap('error');
+        $('code-input').select();
+    }
+
+    var busy = false;
+    $('code-form').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (busy || !chosen) return;
+        var raw = $('code-input').value;
+        if (!raw.trim()) { fail('Type your passcode first.'); return; }
+        busy = true;
+        $('btn-signin').disabled = true;
+        try {
+            // Phones like to add a capital letter or a space: try exactly what was typed, then a tidied-up version.
+            var user = await window.checkChowaniecPasscode(raw);
+            if (!user || user.name !== chosen.name) {
+                var tidy = raw.trim().toLowerCase();
+                if (tidy !== raw) {
+                    var again = await window.checkChowaniecPasscode(tidy);
+                    if (again && again.name === chosen.name) user = again;
+                }
+            }
+            if (!user) { fail('That passcode didn\u2019t work. Check it and try again.'); return; }
+            if (user.name !== chosen.name) { fail(chosen.name === 'Guest' ? 'That isn\u2019t the guest passcode.' : 'That isn\u2019t ' + chosen.name + '\u2019s passcode. Check it and try again.'); return; }
+            window.setChowaniecSession(user);
+            if (window.ChowaniecHaptics) window.ChowaniecHaptics.tap('success');
+            // First sign-in on this phone: ask about text size once.
+            var asked = null;
+            try { asked = localStorage.getItem('chowaniec_textsize'); } catch (err) { asked = 'normal'; }
+            if (asked) { location.replace(nextUrl(user)); return; }
+            chosen = user;
+            paintSizes('normal');
+            show('step-size');
+        } finally {
+            busy = false;
+            $('btn-signin').disabled = false;
+        }
+    });
+
+    function paintSizes(size) {
+        $('size-choices').querySelectorAll('[data-size]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.size === size)); });
+    }
+    function setSize(size) {
+        try { localStorage.setItem('chowaniec_textsize', size); } catch (e) { /* storage blocked */ }
+        if (window.ChowaniecTextSize) window.ChowaniecTextSize.apply();
+        paintSizes(size);
+    }
+    $('size-choices').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-size]');
+        if (b) setSize(b.dataset.size);
+    });
+    $('btn-size-done').addEventListener('click', function () {
+        var size = 'normal';
+        try { size = localStorage.getItem('chowaniec_textsize') || 'normal'; } catch (e) { /* ignore */ }
+        setSize(size);
+        location.replace(nextUrl(chosen));
+    });
+})();
+</script>
+</body>
+</html>

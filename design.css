@@ -191,7 +191,7 @@
 .ch-field { display: flex; flex-direction: column; gap: 6px; }
 .ch-label { font: 600 var(--ch-t-sm)/1.2 var(--ch-font-ui); color: var(--ch-text-2); }
 .ch-input { width: 100%; min-height: 48px; padding: 12px 14px; border-radius: var(--ch-r-md); border: 1px solid var(--ch-line-strong);
-  background: var(--input-bg, var(--ch-surface-2)); color: var(--ch-text); font: 400 16px/1.35 var(--ch-font-ui); outline: none; appearance: none;
+  background: var(--input-bg, var(--ch-surface-2)); color: var(--ch-text); font: 400 calc(16px * var(--ts, 1))/1.35 var(--ch-font-ui); outline: none; appearance: none;
   transition: border-color var(--ch-dur-2) ease, box-shadow var(--ch-dur-2) ease, background-color var(--ch-dur-2) ease; }
 textarea.ch-input { min-height: 96px; resize: vertical; }
 select.ch-input { padding-right: 40px; background-image: linear-gradient(45deg, transparent 50%, var(--ch-muted) 50%), linear-gradient(135deg, var(--ch-muted) 50%, transparent 50%);
@@ -240,13 +240,13 @@ select.ch-input { padding-right: 40px; background-image: linear-gradient(45deg, 
 
 /* ---------- people ---------- */
 .ch-avatar { --_c: var(--ch-accent); position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--_c) 78%, #fff), var(--_c)); color: #fff; font: 600 16px/1 var(--ch-font-ui); text-transform: uppercase;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--_c) 78%, #fff), var(--_c)); color: #fff; font: 600 calc(16px * var(--ts, 1))/1 var(--ch-font-ui); text-transform: uppercase;
   box-shadow: inset 0 -2px 0 rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.1); overflow: hidden; }
 .ch-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .ch-avatar svg { width: 55%; height: 55%; }
-.ch-avatar--sm { width: 28px; height: 28px; font-size: 12px; }
-.ch-avatar--lg { width: 56px; height: 56px; font-size: 22px; }
-.ch-avatar--xl { width: 80px; height: 80px; font-size: 30px; }
+.ch-avatar--sm { width: 28px; height: 28px; font-size: calc(12px * var(--ts, 1)); }
+.ch-avatar--lg { width: 56px; height: 56px; font-size: calc(22px * var(--ts, 1)); }
+.ch-avatar--xl { width: 80px; height: 80px; font-size: calc(30px * var(--ts, 1)); }
 .ch-avatar__presence { position: absolute; right: 0; bottom: 0; width: 28%; height: 28%; border-radius: 50%; background: var(--online, #22c55e); box-shadow: 0 0 0 2px var(--ch-surface); }
 .ch-avatars { display: inline-flex; } .ch-avatars > .ch-avatar { box-shadow: 0 0 0 2px var(--ch-surface); } .ch-avatars > .ch-avatar + .ch-avatar { margin-left: -10px; }
 .ch-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--ch-r-full);

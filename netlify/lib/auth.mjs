@@ -8,17 +8,49 @@ export function userForKey(key) {
   return key && Object.prototype.hasOwnProperty.call(PASSCODE_HASHES, key) ? { key, ...PASSCODE_HASHES[key] } : null;
 }
 
-export function getUser(req) {
-  const header = req.headers.get('x-chowaniec-key');
-  if (header) return userForKey(header);
-  const cookie = req.headers.get('cookie') || '';
-  const match = cookie.match(/(?:^|;\s*)chowaniec_auth=([0-9a-f]{64})(?:;|$)/);
-  return match ? userForKey(match[1]) : null;
+// Vacation accounts (`limited: true` in passwords.js) may only use these functions: the chat and
+// direct messages, calls (and joining them on /meet), notifications, their own settings, and the chat's
+// live location and sign-up sheets (both only ever show the chat they were shared in).
+// Every other function treats them as signed out.
+export const LIMITED_FUNCTIONS = ['group', 'call', 'push', 'unread', 'settings', 'meeting-token', 'location', 'signup'];
+
+export function functionName(url) {
+  try {
+    const path = new URL(url, 'http://x').pathname;
+    const m = /\/\.netlify\/functions\/([\w-]+)/.exec(path);
+    return m ? m[1] : '';
+  } catch (e) {
+    return '';
+  }
 }
 
-export function familyNames() {
-  return [...new Set(Object.values(PASSCODE_HASHES).map((u) => u.name).filter((n) => n !== 'Guest'))];
+export const allowedFor = (user, fn) => !!user && (!user.limited || LIMITED_FUNCTIONS.includes(fn));
+
+export function getUser(req) {
+  const header = req.headers.get('x-chowaniec-key');
+  let user = null;
+  if (header) user = userForKey(header);
+  else {
+    const cookie = req.headers.get('cookie') || '';
+    const match = cookie.match(/(?:^|;\s*)chowaniec_auth=([0-9a-f]{64})(?:;|$)/);
+    user = match ? userForKey(match[1]) : null;
+  }
+  return user && allowedFor(user, functionName(req.url)) ? user : null;
 }
+
+const accounts = () => Object.values(PASSCODE_HASHES).filter((u) => u.name !== 'Guest');
+
+// The family (everyone but Guest and the vacation accounts).
+export function familyNames() {
+  return [...new Set(accounts().filter((u) => !u.limited).map((u) => u.name))];
+}
+
+// The family plus the vacation accounts.
+export function allNames() {
+  return [...new Set(accounts().map((u) => u.name))];
+}
+
+export const isLimitedName = (name) => accounts().some((u) => u.name === name && u.limited);
 
 // Nicknames the family uses. A nickname works anywhere a name does: @mentions, asking the AI, and so on.
 export const ALIASES = {
@@ -34,7 +66,7 @@ export const ALIASES = {
 export function resolveName(word) {
   const w = String(word || '').trim().toLowerCase();
   if (!w) return null;
-  for (const name of familyNames()) {
+  for (const name of allNames()) {
     if (name.toLowerCase() === w) return name;
     if ((ALIASES[name] || []).some((a) => a.toLowerCase() === w)) return name;
   }

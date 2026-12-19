@@ -20,7 +20,14 @@
       return;
     }
 
-    // Blur and disable underlying layout
+    // On the website, signing in happens on its own page (/signin/), which comes back here afterwards.
+    if (window.location.protocol !== 'file:') {
+      const here = window.location.pathname + window.location.search + window.location.hash;
+      window.location.replace('/signin/?next=' + encodeURIComponent(here));
+      return;
+    }
+
+    // Opened as a local file: blur the page and ask for the passcode in a box instead.
     const appEl = document.getElementById('app-root');
     if (appEl) {
       appEl.classList.add('filter', 'blur-md', 'pointer-events-none', 'select-none');

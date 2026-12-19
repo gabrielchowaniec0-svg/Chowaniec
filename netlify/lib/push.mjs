@@ -4,7 +4,7 @@ import { getStore } from '@netlify/blobs';
 import webpush from 'web-push';
 import crypto from 'node:crypto';
 import { whoWantsPush } from './user-settings.mjs';
-import { familyNames } from './auth.mjs';
+import { familyNames, isLimitedName } from './auth.mjs';
 import { onlineAmong } from './presence.mjs';
 import { addToInbox } from './inbox.mjs';
 import { bumpBadges, readBadge } from './badge.mjs';
@@ -72,7 +72,8 @@ export async function sendPush(users, payload, { exclude, kind = 'other', room =
   const config = pushConfig();
   const { blobs } = await store().list({ prefix: 'sub/' });
   const ownerOf = (b) => decodeURIComponent(b.key.split('/')[1]);
-  let names = users === '*' ? [...new Set(familyNames().concat(blobs.map(ownerOf)))] : [...new Set(users)];
+  // '*' is the whole family: vacation accounts only hear from their own chats.
+  let names = users === '*' ? [...new Set(familyNames().concat(blobs.map(ownerOf)))].filter((n) => !isLimitedName(n)) : [...new Set(users)];
   if (exclude) names = names.filter((n) => n !== exclude);
   if (kind !== 'test') names = await whoWantsPush(names, kind, new Date(), room);
 

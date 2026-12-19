@@ -46,7 +46,7 @@
                     <div class="s" id="you-role"></div>
                 </div>
             </div>
-            <p class="s" style="color:var(--muted);font-size:13px;margin-top:2px">Your name comes from your passcode, so it shows up the same way in group chat, notes and meetings.</p>
+            <p class="s" style="color:var(--muted);font-size:calc(13px * var(--ts, 1));margin-top:2px">Your name comes from your passcode, so it shows up the same way in group chat, notes and meetings.</p>
         </section>
 
         <section class="card" aria-labelledby="h-notif">
@@ -54,10 +54,10 @@
             <a class="linkrow" href="/settings/notifications/">
                 <span class="row-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.27 21a2 2 0 0 0 3.46 0M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/></svg></span>
                 <div class="grow"><div class="t" style="font-weight:500">Push notifications</div>
-                    <div class="s" id="notif-summary" style="font-size:13px;color:var(--muted);margin-top:2px">Checking&hellip;</div></div>
+                    <div class="s" id="notif-summary" style="font-size:calc(13px * var(--ts, 1));color:var(--muted);margin-top:2px">Checking&hellip;</div></div>
                 <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
             </a>
-            <p style="color:var(--muted);font-size:13px">Turn them on, choose what you hear about, set quiet hours and manage your devices.</p>
+            <p style="color:var(--muted);font-size:calc(13px * var(--ts, 1))">Turn them on, choose what you hear about, set quiet hours and manage your devices.</p>
         </section>
 
         <section class="card" aria-labelledby="h-ai">
@@ -66,12 +66,12 @@
                 <div class="grow"><div class="t"><label for="sw-digest">Morning summary</label></div><div class="s">Each morning, get a short notification with today&rsquo;s plans and anything waiting on you.</div></div>
                 <span class="switch"><input type="checkbox" id="sw-digest" role="switch"><span class="track"></span></span>
             </div>
-            <p class="s" id="ai-mine" style="color:var(--muted);font-size:13px;margin-top:2px"></p>
+            <p class="s" id="ai-mine" style="color:var(--muted);font-size:calc(13px * var(--ts, 1));margin-top:2px"></p>
         </section>
 
         <section class="card hidden" id="ai-heads" aria-labelledby="h-aih">
             <h2 id="h-aih">AI controls (family heads)</h2>
-            <p class="s" style="color:var(--muted);font-size:13px">Choose what the AI is allowed to do for each person, and when it may speak up on its own.</p>
+            <p class="s" style="color:var(--muted);font-size:calc(13px * var(--ts, 1))">Choose what the AI is allowed to do for each person, and when it may speak up on its own.</p>
             <div id="ai-people"></div>
             <div class="row">
                 <div class="grow"><div class="t"><label for="sw-aiquiet">AI quiet hours</label></div><div class="s">The AI won&rsquo;t post or notify on its own during these hours.</div></div>
@@ -104,7 +104,7 @@
             <div class="row">
                 <div class="grow"><div class="t" id="lbl-size">Text size</div>
                     <div class="seg" id="size-seg" role="group" aria-labelledby="lbl-size" style="margin-top:8px">
-                        <button type="button" data-size="normal">Normal</button><button type="button" data-size="large">Large</button><button type="button" data-size="xl">Extra large</button>
+                        <button type="button" data-size="normal">Normal</button><button type="button" data-size="large">Large</button><button type="button" data-size="xl">Extra large</button><button type="button" data-size="huge">Huge</button>
                     </div></div>
             </div>
             <div class="row">
@@ -119,13 +119,13 @@
 
         <section class="card" aria-labelledby="h-robot">
             <h2 id="h-robot">Robot</h2>
-            <p style="color:var(--muted);font-size:13px">Pick the helper robot you see in the AI chat, meetings and the family chat, and dress it up.</p>
+            <p style="color:var(--muted);font-size:calc(13px * var(--ts, 1))">Pick the helper robot you see in the AI chat, meetings and the family chat, and dress it up.</p>
             <div id="robot-host"></div>
         </section>
 
         <section class="card hidden" id="bday-card" aria-labelledby="h-bday">
             <h2 id="h-bday">Birthdays</h2>
-            <p style="color:var(--muted);font-size:13px">The AI posts a birthday greeting in the family chat on the day, and the calendar counts down. Only heads can change this list.</p>
+            <p style="color:var(--muted);font-size:calc(13px * var(--ts, 1))">The AI posts a birthday greeting in the family chat on the day, and the calendar counts down. Only heads can change this list.</p>
             <div id="bday-list"></div>
             <div class="row" style="flex-wrap:wrap;gap:8px">
                 <label class="s" for="bday-name">Name</label><input type="text" id="bday-name" maxlength="40" autocomplete="off">
@@ -147,7 +147,7 @@
             <a class="linkrow" href="/settings/notifications/#devices">
                 <span class="row-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 18h.01"/></svg></span>
                 <div class="grow"><div class="t" style="font-weight:500">Your notification devices</div>
-                    <div class="s" style="font-size:13px;color:var(--muted);margin-top:2px">See and remove the phones and computers that receive your notifications.</div></div>
+                    <div class="s" style="font-size:calc(13px * var(--ts, 1));color:var(--muted);margin-top:2px">See and remove the phones and computers that receive your notifications.</div></div>
                 <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
             </a>
             <div class="row">
@@ -161,7 +161,7 @@
             <a class="linkrow" href="/get-the-app/">
                 <span class="row-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></span>
                 <div class="grow"><div class="t" style="font-weight:500">Install the app</div>
-                    <div class="s" style="font-size:13px;color:var(--muted);margin-top:2px">Add Chowaniec to your phone's home screen.</div></div>
+                    <div class="s" style="font-size:calc(13px * var(--ts, 1));color:var(--muted);margin-top:2px">Add Chowaniec to your phone's home screen.</div></div>
                 <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
             </a>
         </section>
@@ -179,7 +179,19 @@ document.getElementById('btn-whats-new').addEventListener('click', function () {
         var user = S.user() || {};
         $('you-name').textContent = user.name || 'Guest';
         $('you-avatar').textContent = (user.name || 'G').charAt(0).toUpperCase();
-        $('you-role').textContent = user.name === 'Guest' ? 'Guest' : user.host ? 'Head of the family' : 'Family member';
+        $('you-role').textContent = user.name === 'Guest' ? 'Guest' : user.host ? 'Head of the family' : user.limited ? 'Dominican Republic trip' : 'Family member';
+        if (user.limited) {
+            // Vacation accounts: just text size, notifications and signing out (no AI, robot or themes tour).
+            ['h-ai', 'h-robot'].forEach(function (id) { var sec = $(id).closest('section'); if (sec) sec.classList.add('hidden'); });
+            ['btn-replay-welcome', 'btn-whats-new', 'loader-host', 'sw-voice'].forEach(function (id) { var row = $(id).closest('.row'); if (row) row.classList.add('hidden'); });
+            var back = document.querySelector('.ch-header__bar .ch-iconbtn');
+            if (back) { back.href = '/group/?room=vacation'; back.setAttribute('aria-label', 'Back to the trip chat'); }
+            document.querySelector('.ch-header__sub').textContent = 'Text size, notifications and signing out.';
+            $('look-host').classList.add('hidden');   // themes stay as they are; the page stays short and simple
+            $('h-look').textContent = 'Text size';
+            var look = $('h-look').closest('section');
+            look.parentNode.insertBefore(look, look.parentNode.children[1]);
+        }
 
         var pwa = window.ChowaniecPWA;
         if (window.ChowaniecTheme) window.ChowaniecTheme.mountPicker($('look-host'), { autosave: true });
@@ -187,7 +199,7 @@ document.getElementById('btn-whats-new').addEventListener('click', function () {
 
         $('btn-signout').addEventListener('click', function () {
             window.clearChowaniecSession();
-            location.href = '/';
+            location.href = '/signin/';
         });
 
         // ----- AI settings
@@ -208,7 +220,7 @@ document.getElementById('btn-whats-new').addEventListener('click', function () {
                 var off = policy.restricted[n] || [];
                 html += '<div class="row" style="flex-direction:column;align-items:flex-start"><div class="t">' + S.esc(n) + '</div><div style="display:flex;flex-wrap:wrap;gap:6px 14px">' +
                     Object.keys(caps).map(function (c) {
-                        return '<label style="font-size:13px;display:flex;gap:6px;align-items:center;min-height:32px"><input type="checkbox" data-person="' + S.esc(n) + '" data-cap="' + c + '"' + (off.indexOf(c) === -1 ? ' checked' : '') + '> ' + S.esc(caps[c]) + '</label>';
+                        return '<label style="font-size:calc(13px * var(--ts, 1));display:flex;gap:6px;align-items:center;min-height:32px"><input type="checkbox" data-person="' + S.esc(n) + '" data-cap="' + c + '"' + (off.indexOf(c) === -1 ? ' checked' : '') + '> ' + S.esc(caps[c]) + '</label>';
                     }).join('') + '</div></div>';
             });
             $('ai-people').innerHTML = html;
@@ -238,7 +250,7 @@ document.getElementById('btn-whats-new').addEventListener('click', function () {
         $('btn-ailog').addEventListener('click', function () {
             S.api('/.netlify/functions/ai-policy?log=1').then(function (d) {
                 $('ai-log').innerHTML = d.log.length ? d.log.map(function (l) {
-                    return '<div class="row"><div class="grow"><div class="t" style="font-size:14px">' + S.esc(l.summary) + '</div><div class="s">' + (l.auto ? 'On its own' : 'For ' + S.esc(l.user)) + ' \u00b7 ' + S.esc(new Date(l.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</div></div></div>';
+                    return '<div class="row"><div class="grow"><div class="t" style="font-size:calc(14px * var(--ts, 1))">' + S.esc(l.summary) + '</div><div class="s">' + (l.auto ? 'On its own' : 'For ' + S.esc(l.user)) + ' \u00b7 ' + S.esc(new Date(l.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '</div></div></div>';
                 }).join('') : '<p class="s" style="color:var(--muted)">Nothing yet.</p>';
             }).catch(function (err) { S.toast(err.message, true); });
         });

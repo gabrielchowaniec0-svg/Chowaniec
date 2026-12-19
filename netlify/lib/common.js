@@ -13,10 +13,18 @@ function json(statusCode, body) {
 }
 
 // Returns the signed-in user ({ name, host }) for the request's passcode hash, or null.
+// Vacation accounts (`limited`) may only join calls here (see LIMITED_FUNCTIONS in auth.mjs).
+const LIMITED_FUNCTIONS = ['meeting-token'];
+
 function getUser(event) {
   const key = event.headers['x-chowaniec-key'];
   if (!key || !Object.prototype.hasOwnProperty.call(PASSCODE_HASHES, key)) return null;
-  return PASSCODE_HASHES[key];
+  const user = PASSCODE_HASHES[key];
+  if (user.limited) {
+    const m = /\/\.netlify\/functions\/([\w-]+)/.exec(event.path || event.rawUrl || '');
+    if (!m || !LIMITED_FUNCTIONS.includes(m[1])) return null;
+  }
+  return user;
 }
 
 // POSTs `body` to the Daily REST API, or GETs when no body is given.

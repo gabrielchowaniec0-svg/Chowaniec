@@ -492,6 +492,22 @@
     }).observe(document.body, { childList: true, subtree: true });
   }
 
+  // ---------- text size (Settings → Text size; also asked on the sign-in page) ----------
+  // Sets --ts (a multiplier the stylesheets use for font sizes) and the root font size (for rem-based pages)
+  // before the first paint. /polish.js calls window.ChowaniecTextSize.apply() again when the choice changes.
+  var TEXT_SCALE = { normal: 1, large: 1.15, xl: 1.3, huge: 1.5 };
+  function applyTextSize() {
+    var key = 'normal';
+    try { key = localStorage.getItem('chowaniec_textsize') || 'normal'; } catch (e) { /* storage blocked */ }
+    var scale = TEXT_SCALE[key] || 1;
+    root.style.setProperty('--ts', String(scale));
+    root.style.fontSize = scale === 1 ? '' : (scale * 100) + '%';
+    if (scale === 1) root.removeAttribute('data-textsize'); else root.setAttribute('data-textsize', key);
+  }
+  applyTextSize();
+  window.addEventListener('storage', function (e) { if (e.key === 'chowaniec_textsize') applyTextSize(); });
+  window.ChowaniecTextSize = { apply: applyTextSize, scales: TEXT_SCALE };
+
   // ---------- app navigation hint + page transitions ----------
   // /appnav.js draws the tab bar later; marking <html data-nav="on"> now lets /theme.css reserve its room
   // before the first paint, so pages don't jump when it appears. appnav.js has the final say.
