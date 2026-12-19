@@ -38,6 +38,7 @@ export async function getUser(req) {
     key = match ? match[1] : null;
   }
   const user = await userForKeyAsync(key);
+  if (user) await refreshHidden();
   return user && allowedFor(user, functionName(req.url)) ? user : null;
 }
 
@@ -59,9 +60,24 @@ export function familyNames() {
   return [...new Set(accounts().filter((u) => !u.limited).map((u) => u.name))];
 }
 
-// The family plus the vacation accounts.
+// Trip accounts Gabriel has switched off are hidden everywhere: chat members, @mentions,
+// direct messages, notifications. The list is refreshed on every signed-in request.
+let HIDDEN = new Set();
+let hiddenAt = 0;
+export async function refreshHidden() {
+  if (Date.now() - hiddenAt < 3000) return HIDDEN;
+  try {
+    const { pausedNames } = await import('./accounts.mjs');
+    HIDDEN = new Set(await pausedNames());
+    hiddenAt = Date.now();
+  } catch (e) { /* keep the last list */ }
+  return HIDDEN;
+}
+export const isHiddenName = (name) => HIDDEN.has(name);
+
+// The family plus the vacation accounts that are switched on.
 export function allNames() {
-  return [...new Set(accounts().map((u) => u.name))];
+  return [...new Set(accounts().map((u) => u.name))].filter((n) => !HIDDEN.has(n));
 }
 
 export const isLimitedName = (name) => accounts().some((u) => u.name === name && u.limited);

@@ -291,6 +291,13 @@
       }
       if (data.paused) { wasPaused = true; showPaused(); return; }
       if (wasPaused) { wasPaused = false; close(); location.reload(); return; }
+      if (Array.isArray(data.hidden)) {
+        const list = JSON.stringify(data.hidden.slice().sort());
+        if (list !== ls.get('chowaniec_hidden')) {
+          ls.set('chowaniec_hidden', list);
+          window.dispatchEvent(new CustomEvent('chowaniec-hidden-changed'));
+        }
+      }
       const ts = data.remote && data.remote.textSize;
       if (ts && ts.v > (Number(ls.get('chowaniec_textsize_v')) || 0)) {
         ls.set('chowaniec_textsize_v', String(ts.v));

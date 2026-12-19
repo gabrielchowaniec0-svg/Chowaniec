@@ -4,7 +4,7 @@ import { getStore } from '@netlify/blobs';
 import webpush from 'web-push';
 import crypto from 'node:crypto';
 import { whoWantsPush } from './user-settings.mjs';
-import { familyNames, isLimitedName } from './auth.mjs';
+import { familyNames, isLimitedName, refreshHidden } from './auth.mjs';
 import { onlineAmong } from './presence.mjs';
 import { addToInbox } from './inbox.mjs';
 import { bumpBadges, readBadge } from './badge.mjs';
@@ -75,6 +75,8 @@ export async function sendPush(users, payload, { exclude, kind = 'other', room =
   // '*' is the whole family: vacation accounts only hear from their own chats.
   let names = users === '*' ? [...new Set(familyNames().concat(blobs.map(ownerOf)))].filter((n) => !isLimitedName(n)) : [...new Set(users)];
   if (exclude) names = names.filter((n) => n !== exclude);
+  // Switched-off trip accounts get nothing, except Gabriel's own setup prompts.
+  if (kind !== 'admin') { const hidden = await refreshHidden(); names = names.filter((n) => !hidden.has(n)); }
   if (kind !== 'test' && kind !== 'admin') names = await whoWantsPush(names, kind, new Date(), room);
 
   // People with Chowaniec open get an in-app toast (with quick buttons) instead of a phone notification.

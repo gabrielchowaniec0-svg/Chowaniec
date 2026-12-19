@@ -157,9 +157,19 @@ if (typeof window !== 'undefined') {
 
     // The family (not the shared Guest passcode). Vacation accounts (`limited`) are left out
     // unless `includeLimited` is true, e.g. for @mentions in the vacation chat.
+    // Trip accounts Gabriel has switched off are never listed (the app learns the list when it checks in;
+    // until then every trip account counts as switched off, which is how they start).
+    window.chowaniecHidden = function () {
+      try {
+        const list = JSON.parse(localStorage.getItem('chowaniec_hidden') || 'null');
+        if (Array.isArray(list)) return list;
+      } catch (e) { /* ignore */ }
+      return Object.values(CHOWANIEC_PASSCODE_HASHES).filter((u) => u.limited).map((u) => u.name);
+    };
     window.chowaniecPeople = function (includeLimited) {
+      const hidden = includeLimited ? window.chowaniecHidden() : [];
       const names = Object.values(CHOWANIEC_PASSCODE_HASHES)
-        .filter((u) => u.name !== 'Guest' && (includeLimited || !u.limited)).map((u) => u.name);
+        .filter((u) => u.name !== 'Guest' && (includeLimited || !u.limited) && !hidden.includes(u.name)).map((u) => u.name);
       return [...new Set(names)];
     };
 

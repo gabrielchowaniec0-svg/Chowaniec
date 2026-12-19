@@ -231,6 +231,15 @@
         return s.length > n ? s.slice(0, n - 1) + '…' : s;
     }
 
+    // The people in this chat (from the server, which leaves out switched-off trip accounts),
+    // or everyone we know about while the chat list is still loading.
+    function roomPeople() {
+        const hidden = typeof window.chowaniecHidden === 'function' ? window.chowaniecHidden() : [];
+        const room = (state.rooms || []).find((r) => r.id === ROOM);
+        const list = room && Array.isArray(room.members) ? room.members : state.people;
+        return list.filter((n) => !hidden.some((h) => sameName(h, n)));
+    }
+
     function loadPeople() {
         let names = [];
         try {
@@ -862,7 +871,7 @@
         if (typing.length) return { html: escapeHtml(typingLabel(typing)), typing: true };
         const me = myName();
         const onlineOthers = state.presence.filter((p) => p.online && !sameName(p.user, me) && !isAiName(p.user)).length;
-        const n = state.people.length;
+        const n = roomPeople().length;
         if (state.dm) {
             const other = state.dm.ai ? 0 : state.presence.filter((p) => p.online && sameName(p.user, state.dm.name)).length;
             return { html: other ? '<span class="on">Online</span>' : escapeHtml(state.dm.ai ? 'Your private chat with the AI' : 'Direct message'), typing: false };
@@ -889,7 +898,7 @@
             if (w && w.dataset.dm !== state.dm.name) { w.dataset.dm = state.dm.name; w.textContent = state.dm.name; }
         }
         line.classList.toggle('typing', sub.typing);
-        line.title = state.people.join(', ');
+        line.title = roomPeople().join(', ');
         const ga = $('group-avatar');
         const html = groupAvatarHtml('');
         if (ga.dataset.sig !== html) { ga.innerHTML = html; ga.dataset.sig = html; }
@@ -1400,10 +1409,10 @@
     // ---------- mentions autocomplete ----------
     function mentionOptions() {
         const me = myName();
-        const opts = state.people.filter((n) => !sameName(n, me)).map((n) => ({ name: n, hint: '', kind: 'person', aliases: aliasesOf(n) }));
+        const opts = roomPeople().filter((n) => !sameName(n, me)).map((n) => ({ name: n, hint: '', kind: 'person', aliases: aliasesOf(n) }));
         opts.push({ name: 'everyone', hint: 'Notify the whole family', kind: 'everyone' });
         if (state.user && state.user.host) opts.push({ name: 'important', hint: 'Urgent ping that gets through quiet hours', kind: 'important' });
-        opts.push({ name: 'AI', hint: 'Ask Chowaniec AI', kind: 'ai' });
+        if (!(state.user && state.user.limited)) opts.push({ name: 'AI', hint: 'Ask Chowaniec AI', kind: 'ai' });
         return opts;
     }
 
@@ -2070,7 +2079,7 @@
     }
 
     function memberEntries() {
-        const names = state.people.slice();
+        const names = roomPeople().slice();
         state.presence.forEach((p) => { if (!isAiName(p.user) && !names.some((n) => sameName(n, p.user))) names.push(String(p.user)); });
         if (state.user && !names.some((n) => sameName(n, myName()))) names.push(myName());
         return names.map((n) => {
@@ -2720,6 +2729,7 @@
         if (!state.user || !state.user.key) { handleUnauthorized(); return; }
         state.started = true;
         state.people = loadPeople();
+        window.addEventListener('chowaniec-hidden-changed', () => { state.people = loadPeople(); renderHeader(); });
         state.rooms = [];
         state.dm = null;
         loadRooms();
