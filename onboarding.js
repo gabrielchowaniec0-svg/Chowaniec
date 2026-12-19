@@ -308,7 +308,7 @@
   }
 
   async function maybeWhatsNew(u, settings, force) {
-    if (!u || u.name === 'Guest') return;
+    if (!u || u.name === 'Guest' || u.limited) return;
     if (!force) {
       try { if (Number(localStorage.getItem(WN_KEY(u))) >= WHATS_NEW_VERSION) return; } catch (e) { /* storage blocked */ }
       let s = settings;
@@ -325,7 +325,7 @@
     if (/[?&]whatsnew=1\b/.test(location.search)) { const uu = user(); if (uu && uu.key) { maybeWhatsNew(uu, null, true); return; } }
     const u = user();
     if (!u || !u.key) { if (tries < 60) setTimeout(() => start(tries + 1), 2000); return; }   // signed in later on this page (the hub)
-    if (u.name === 'Guest') return;
+    if (u.name === 'Guest' || u.limited) return;   // the vacation accounts skip the tour of features they can't use
     if (/^\/meet\/?/.test(location.pathname) && document.getElementById('call-screen') && !document.getElementById('call-screen').classList.contains('hidden')) return;
     // Welcome already done: maybe show what's new instead (never both in one visit).
     try { if (!force && Number(localStorage.getItem(`chowaniec_onboarded_${u.name}`)) >= ONBOARD_VERSION) { maybeWhatsNew(u); return; } } catch (e) { /* storage blocked */ }

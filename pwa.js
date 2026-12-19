@@ -357,11 +357,14 @@
   // Shared extras on every page: appearance, offline banner, quick jump, calls, and Bob the helper.
   (function loadExtras() {
     const add = (src) => { const el = document.createElement('script'); el.src = src; el.defer = true; document.head.appendChild(el); };
+    let limited = false;   // vacation accounts: no quick jump to other apps and no Bob
+    try { limited = !!(window.getChowaniecUser && (window.getChowaniecUser() || {}).limited); } catch (e) { /* ignore */ }
     add('/polish.js');
-    add('/quickjump.js');
+    if (!limited) add('/quickjump.js');
     add('/calls.js');
     add('/appnav.js');
-    if (/^\/(group|notes|calendar|lists)(\/|$)/.test(location.pathname)) add('/robot-float.js');
+    add('/account-sync.js');
+    if (!limited && /^\/(group|notes|calendar|lists)(\/|$)/.test(location.pathname)) add('/robot-float.js');
   })();
 
   if ('serviceWorker' in navigator) {

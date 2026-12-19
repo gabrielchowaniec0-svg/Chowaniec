@@ -1,6 +1,8 @@
 // Passcodes are stored as SHA-256 hashes so they can't be read from page source.
 // To add a passcode, hash it (e.g. `printf %s 'newcode' | sha256sum`) and add an entry.
 // `host: true` grants host (Director) priority in Chowaniec Meet.
+// `limited: true` is a vacation account: it can only use the "Dominican Republic" chat, direct messages
+// and calls (the server enforces this in netlify/lib/auth.mjs).
 // This file is also required by netlify/functions/create-meeting.js.
 const CHOWANIEC_PASSCODE_HASHES = {
   '36af96d4beb0c64a1b5035398e5cb28fb2184a4dad56e7d48d54ba5337d04443': { name: 'Gabriel', host: true },
@@ -9,6 +11,10 @@ const CHOWANIEC_PASSCODE_HASHES = {
   '152302fe54354121d6badc400637c3871e7ae994946de748e2991671544b42ca': { name: 'Amelia', host: false },
   '0d63a26561291d7cebf51511ef1c6d39048fd78a946a2c63f238bceb5e5b2caf': { name: 'Emilia', host: false },
   'da9342ae5c97d5ad2a70a7dc38356b79716fbe9a6e28d56b6ac8607213dd70c4': { name: 'Nicole', host: true },
+  'f3eaa018cb0b45c2842eb63273ff3afc2c262757f9e197b0ab0eb7457cf095b9': { name: 'Sabina', host: false, limited: true },
+  'ca330445eb1e4ab9e9ab1d14c4d852ed5e8cf1ac87ee658fc1eb23675d236854': { name: 'Jerzy', host: false, limited: true },
+  '22b799a12866c5da6836b35977fe1ea54c7fbebf495d0f96a93db3ce621d5212': { name: 'Ela', host: false, limited: true },
+  '1b18e209b9498aa74d6bab3fe5769b5a15911d60aea4e45b87f0bc73fd2b4b73': { name: 'Robert', host: false, limited: true },
   'd22960ef32dd2b56ebdf0da3acde7ef46542579275473288628b7182c11b4798': { name: 'Guest', host: false }
 };
 
@@ -100,6 +106,7 @@ if (typeof window !== 'undefined') {
       sessionStorage.setItem('chowaniec_authenticated', 'true');
       sessionStorage.setItem('chowaniec_user', JSON.stringify(user));
       if (user && user.key) writeAuthCookie(user.key, AUTH_COOKIE_MAX_AGE);
+      try { localStorage.setItem('chowaniec_signed_in_at', String(Date.now())); } catch (e) { /* storage blocked */ }
     };
 
     window.clearChowaniecSession = function () {
@@ -108,10 +115,19 @@ if (typeof window !== 'undefined') {
       writeAuthCookie('', 0);
     };
 
-    // Everyone who can be @mentioned (the family; not the shared Guest passcode).
-    window.chowaniecPeople = function () {
-      const names = Object.values(CHOWANIEC_PASSCODE_HASHES).map((u) => u.name).filter((n) => n !== 'Guest');
+    // The family (not the shared Guest passcode). Vacation accounts (`limited`) are left out
+    // unless `includeLimited` is true, e.g. for @mentions in the vacation chat.
+    window.chowaniecPeople = function (includeLimited) {
+      const names = Object.values(CHOWANIEC_PASSCODE_HASHES)
+        .filter((u) => u.name !== 'Guest' && (includeLimited || !u.limited)).map((u) => u.name);
       return [...new Set(names)];
+    };
+
+    // Each account once, in the order above, for the sign-in page's name buttons.
+    window.chowaniecAccounts = function () {
+      const seen = new Set();
+      return Object.values(CHOWANIEC_PASSCODE_HASHES).filter((u) => !seen.has(u.name) && seen.add(u.name))
+        .map((u) => ({ name: u.name, host: !!u.host, limited: !!u.limited }));
     };
 
     // Restore a remembered sign-in before the page's own auth checks run.
@@ -140,10 +156,27 @@ if (typeof window !== 'undefined') {
 
     window.getChowaniecUser = function () {
       try {
-        return JSON.parse(sessionStorage.getItem('chowaniec_user'));
+        const user = JSON.parse(sessionStorage.getItem('chowaniec_user'));
+        // Always take the account details from the list above (they may have changed since sign-in).
+        if (user && user.key && Object.prototype.hasOwnProperty.call(CHOWANIEC_PASSCODE_HASHES, user.key)) {
+          return Object.assign({ key: user.key }, CHOWANIEC_PASSCODE_HASHES[user.key]);
+        }
+        return user;
       } catch (e) {
         return null;
       }
     };
+
+    // Vacation accounts only have the trip chat, their direct messages, calls and settings:
+    // any other page sends them to the trip chat. (The server enforces the same rule.)
+    window.CHOWANIEC_LIMITED_HOME = '/group/?room=vacation';
+    (function keepLimitedInTheirPages() {
+      const user = window.getChowaniecUser();
+      if (!user || !user.limited || location.protocol === 'file:') return;
+      const p = location.pathname;
+      const ok = /^\/(group|messages|settings|signin|get-the-app)(\/|$)/.test(p) || /^\/offline/.test(p) ||
+        (/^\/meet(\/|$)/.test(p) && /[?&]call=/.test(location.search));
+      if (!ok) location.replace(window.CHOWANIEC_LIMITED_HOME);
+    })();
   })();
 }

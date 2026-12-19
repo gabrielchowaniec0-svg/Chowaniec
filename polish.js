@@ -11,12 +11,15 @@
   const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } };
 
   // ---- Appearance
-  const TEXT_SIZES = { normal: '100%', large: '112.5%', xl: '125%' };
+  // Kept in step with the scales in /theme.js, which applies them before the first paint.
+  const TEXT_SIZES = { normal: '100%', large: '115%', xl: '130%', huge: '150%' };
 
   function applyAppearance() {
+    if (window.ChowaniecTextSize) { window.ChowaniecTextSize.apply(); return; }
     const root = document.documentElement;
     const size = get('chowaniec_textsize', 'normal');
     root.style.fontSize = TEXT_SIZES[size] && size !== 'normal' ? TEXT_SIZES[size] : '';
+    root.style.setProperty('--ts', String(parseFloat(TEXT_SIZES[size] || '100%') / 100));
   }
 
   const css = document.createElement('style');

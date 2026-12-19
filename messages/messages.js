@@ -205,7 +205,17 @@
         S.toast(until ? 'Muted' : 'Unmuted');
       }).catch(function (err) { S.toast(err.message, true); });
   }
+  // Vacation accounts: "back" goes to the trip chat (they have no home page).
+  function tripChat() {
+    var u = S.user();
+    if (!u || !u.limited) return;
+    var back = document.querySelector('.ch-header__bar .ch-iconbtn');
+    if (back) { back.href = '/group/?room=vacation'; back.setAttribute('aria-label', 'Back to the trip chat'); }
+    document.querySelector('.ch-header__sub').textContent = 'The trip chat and your one-to-one conversations.';
+  }
+
   S.whenSignedIn(function () {
+    tripChat();
     var cached = readCache();
     if (cached && cached.dms.length) { lastDms = cached.dms; draw(); }
     load();

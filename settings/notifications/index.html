@@ -45,11 +45,11 @@
             <p class="lead" style="margin-bottom:6px">This is your own choice and follows you to every device.</p>
             <div role="radiogroup" aria-labelledby="h-what" id="what">
                 <label class="choice"><input type="radio" name="what" value="all">
-                    <span><span class="t" style="font-weight:500;display:block">Everything</span><span class="s" style="color:var(--muted);font-size:13px">New group messages, @mentions and replies from Chowaniec AI.</span></span></label>
+                    <span><span class="t" style="font-weight:500;display:block">Everything</span><span class="s" style="color:var(--muted);font-size:calc(13px * var(--ts, 1))">New group messages, @mentions and replies from Chowaniec AI.</span></span></label>
                 <label class="choice"><input type="radio" name="what" value="mentions">
-                    <span><span class="t" style="font-weight:500;display:block">Only when I&rsquo;m mentioned</span><span class="s" style="color:var(--muted);font-size:13px">@you, @everyone and replies to you. No notice for ordinary messages.</span></span></label>
+                    <span><span class="t" style="font-weight:500;display:block">Only when I&rsquo;m mentioned</span><span class="s" style="color:var(--muted);font-size:calc(13px * var(--ts, 1))">@you, @everyone and replies to you. No notice for ordinary messages.</span></span></label>
                 <label class="choice"><input type="radio" name="what" value="off">
-                    <span><span class="t" style="font-weight:500;display:block">Nothing</span><span class="s" style="color:var(--muted);font-size:13px">Stay signed up, but don&rsquo;t send me any notifications.</span></span></label>
+                    <span><span class="t" style="font-weight:500;display:block">Nothing</span><span class="s" style="color:var(--muted);font-size:calc(13px * var(--ts, 1))">Stay signed up, but don&rsquo;t send me any notifications.</span></span></label>
             </div>
         </section>
 
@@ -66,7 +66,7 @@
                     <label class="timefield" for="q-start">From<input type="time" id="q-start"></label>
                     <label class="timefield" for="q-end">Until<input type="time" id="q-end"></label>
                 </div>
-                <p class="s" style="color:var(--muted);font-size:13px;margin-top:10px" id="q-zone"></p>
+                <p class="s" style="color:var(--muted);font-size:calc(13px * var(--ts, 1));margin-top:10px" id="q-zone"></p>
             </div>
         </section>
 
@@ -245,7 +245,7 @@
             list.innerHTML = d.devices.map(function (x) {
                 var when = x.savedAt ? new Date(x.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
                 return '<div class="dev"><div class="grow" style="flex:1;min-width:0"><div class="t" style="font-weight:500">' + esc(deviceName(x.userAgent)) + (x.id === mine ? ' <span class="pill">This device</span>' : '') + '</div>' +
-                    '<div class="s" style="color:var(--muted);font-size:13px">Added ' + esc(when) + '</div></div>' +
+                    '<div class="s" style="color:var(--muted);font-size:calc(13px * var(--ts, 1))">Added ' + esc(when) + '</div></div>' +
                     '<button type="button" class="btn danger" data-remove="' + esc(x.id) + '">Remove</button></div>';
             }).join('');
         } catch (e) { list.innerHTML = '<p class="s" style="color:var(--muted)">Couldn&rsquo;t load your devices.</p>'; }

@@ -4,13 +4,14 @@
 //   POST { action:'claim', id, slot }               -> { sheet }
 //   POST { action:'release', id, slot }             -> { sheet }
 //   DELETE ?id=<id>                                 -> { ok }
-import { getUser, json } from '../lib/auth.mjs';
+import { getActiveUser, pausedReply, json } from '../lib/auth.mjs';
 import { resolveRoom } from '../lib/rooms.mjs';
 import { createSheet, listSheets, claimSlot, deleteSheet } from '../lib/signup-store.mjs';
 import { publishMessage } from '../lib/group-post.mjs';
 
 export default async (req, context) => {
-  const user = getUser(req);
+  const user = await getActiveUser(req);
+  if (user && user.paused) return pausedReply();
   if (!user) return json(401, { error: 'Please sign in again.' });
   const url = new URL(req.url);
   try {

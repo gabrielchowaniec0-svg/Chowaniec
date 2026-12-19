@@ -546,6 +546,12 @@
           executeAction(action);
           return;
         }
+        // On the website, signing in happens on its own page and comes back to where you were going.
+        if (location.protocol !== 'file:') {
+          const next = action && action.type === 'redirect' ? action.target : '/';
+          location.href = '/signin/?next=' + encodeURIComponent(next);
+          return;
+        }
         pendingAction = action;
         const modal = $('passcode-modal'), input = $('passcode-input'), error = $('passcode-error');
         input.value = '';

@@ -5,11 +5,12 @@
 //   GET ?devices=1               -> { devices }  this person's saved devices
 //   DELETE { id }                -> { ok }   forget one of this person's devices by id
 //   POST { action: 'test' }      -> { sent } send a test notification to the caller's devices
-import { getUser, json } from '../lib/auth.mjs';
+import { getActiveUser, pausedReply, json } from '../lib/auth.mjs';
 import { pushConfig, missingPushSettings, saveSubscription, removeSubscription, removeDeviceById, listDevices, sendPush } from '../lib/push.mjs';
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getActiveUser(req);
+  if (user && user.paused) return pausedReply();
   if (!user) return json(401, { error: 'Please sign in again.' });
   const config = pushConfig();
 

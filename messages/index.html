@@ -31,30 +31,30 @@
         .dm-row:focus-visible { outline: none; box-shadow: var(--ch-focus); }
         .dm-row:first-of-type, h2 + .dm-row { border-top: 0; }
         .dm-row > .ch-ic { color: var(--ch-faint); flex: none; }
-        .dm-av { width: 46px; height: 46px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 18px; color: #fff; flex-shrink: 0; background: #6b7280;
+        .dm-av { width: 46px; height: 46px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: calc(18px * var(--ts, 1)); color: #fff; flex-shrink: 0; background: #6b7280;
             background-image: linear-gradient(145deg, rgba(255,255,255,.28), rgba(255,255,255,0) 60%); box-shadow: inset 0 -2px 0 rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.1); }
         .dm-av svg { width: 24px; height: 24px; }
         .dm-av.ai { background-color: var(--ai-acc, #7c3aed); padding: 6px; }
         .dm-av.ai .bob-face { color: #f5f3ff; }
         .dm-main { flex: 1; min-width: 0; }
-        .dm-name { font-weight: 600; font-size: 16px; display: inline-flex; align-items: center; gap: 4px; }
-        .dm-last { display: block; max-width: 100%; font-size: 13.5px; color: var(--ch-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-        .dm-badge { background: var(--ch-danger); color: #fff; font-size: 12px; font-weight: 700; min-width: 22px; height: 22px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; font-variant-numeric: tabular-nums; }
-        .dm-time { font-size: 12px; color: var(--ch-muted); font-variant-numeric: tabular-nums; }
+        .dm-name { font-weight: 600; font-size: calc(16px * var(--ts, 1)); display: inline-flex; align-items: center; gap: 4px; }
+        .dm-last { display: block; max-width: 100%; font-size: calc(13.5px * var(--ts, 1)); color: var(--ch-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+        .dm-badge { background: var(--ch-danger); color: #fff; font-size: calc(12px * var(--ts, 1)); font-weight: 700; min-width: 22px; height: 22px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; font-variant-numeric: tabular-nums; }
+        .dm-time { font-size: calc(12px * var(--ts, 1)); color: var(--ch-muted); font-variant-numeric: tabular-nums; }
         .dm-swipe { position: relative; overflow: hidden; border-top: 1px solid var(--ch-line); touch-action: pan-y; margin: 0 -8px; border-radius: var(--ch-r-sm); }
         .dm-swipe:first-of-type, h2 + div > .dm-swipe:first-child { border-top: 0; }
         .dm-swipe .dm-row { border-top: 0; margin: 0; background: var(--ch-surface); position: relative; z-index: 1; transition: transform .22s cubic-bezier(.2,.9,.3,1), background-color var(--ch-dur-1) ease; will-change: transform; }
         .dm-swipe .dm-row:hover { background: color-mix(in srgb, var(--ch-surface-2) 60%, var(--ch-surface)); }
         .dm-swipe.dragging .dm-row { transition: none; }
         .dm-acts { position: absolute; top: 0; right: 0; bottom: 0; width: 216px; display: flex; }
-        .dm-acts button { flex: 1; border: 0; font: 600 13px/1.2 var(--ch-font-ui); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
+        .dm-acts button { flex: 1; border: 0; font: 600 calc(13px * var(--ts, 1))/1.2 var(--ch-font-ui); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
         .dm-acts .a-pin { background: #d97706; } .dm-acts .a-mute { background: #6b7280; } .dm-acts .a-read { background: #2563eb; }
         .dm-more { border: 0; background: transparent; cursor: pointer; margin-left: 2px; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; color: var(--ch-muted); flex-shrink: 0; }
         .dm-more:hover { background: var(--ch-surface-3); color: var(--ch-text); }
         .dm-more:focus-visible { outline: none; box-shadow: var(--ch-focus); }
         .dm-pin, .dm-mutedi { display: inline-flex; color: var(--ch-faint); }
         @media (prefers-reduced-motion: reduce) { .dm-swipe .dm-row { transition: none; } }
-        .dm-empty { color: var(--ch-muted); font-size: 14px; padding: 8px 4px; }
+        .dm-empty { color: var(--ch-muted); font-size: calc(14px * var(--ts, 1)); padding: 8px 4px; }
     </style>
 </head>
 <body>

@@ -234,7 +234,7 @@
     function loadPeople() {
         let names = [];
         try {
-            if (typeof window.chowaniecPeople === 'function') names = window.chowaniecPeople() || [];
+            if (typeof window.chowaniecPeople === 'function') names = window.chowaniecPeople(true) || [];
         } catch (e) { names = []; }
         if (!names.length) {
             const hashes = (window.CHOWANIEC_CONFIG && window.CHOWANIEC_CONFIG.PASSCODE_HASHES) || {};
@@ -410,9 +410,12 @@
         let data = {};
         try { data = await res.json(); } catch (e) { data = {}; }
         if (res.status === 401) {
+            // Vacation accounts can't use every extra in the chat (calendar, games, notes...): that isn't a sign-out.
+            if (user.limited && !url.startsWith(API)) throw new ApiError(403, 'That isn\u2019t available on your account.');
             handleUnauthorized();
             throw new ApiError(401, data.error || 'Please sign in again.');
         }
+        if (res.status === 403 && data.paused) window.dispatchEvent(new Event('chowaniec-paused'));
         if (!res.ok) throw new ApiError(res.status, data.error || `Something went wrong (${res.status}).`);
         return data;
     }
@@ -2688,6 +2691,12 @@
         }
         try { localStorage.setItem(ROOM_KEY, ROOM); } catch (e) { /* ignore */ }
         if (Array.isArray(mine.members) && mine.members.length) state.people = mine.members;
+        // Only one chat (the vacation accounts): there is no chat switcher, so name the chat in the header.
+        if (state.rooms.length < 2) {
+            const w = document.querySelector('.hdr-text .wordmark');
+            if (w) w.textContent = mine.name;
+            document.title = `${mine.name} · Chowaniec`;
+        }
         renderHeader();
         renderRoomBar();
     }
@@ -2761,6 +2770,8 @@
     };
 
     window.returnToHub = function () {
+        // Vacation accounts have no home page: back from the trip chat is their messages.
+        if (state.user && state.user.limited) { window.location.href = '/messages/'; return; }
         const isLocal =
             window.location.protocol === 'file:' ||
             window.location.hostname === 'localhost' ||

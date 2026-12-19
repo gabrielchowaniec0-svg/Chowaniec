@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en" class="ch-ui ch-refresh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#000000">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <title>Accounts · Chowaniec</title>
+    <link rel="stylesheet" href="/theme.css">
+    <link rel="stylesheet" href="/design.css">
+    <link rel="stylesheet" href="/design-extra.css">
+    <script src="/theme.js"></script>
+    <script src="/pwa.js" defer></script>
+    <script src="../passwords.js"></script>
+    <script src="../auth-gate.js"></script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap">
+    <link rel="stylesheet" href="/settings/settings.css">
+    <style>
+        .big-state { display: flex; gap: 14px; align-items: center; padding: 6px 0 14px; }
+        .big-state .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--ch-danger, #dc2626); box-shadow: 0 0 0 5px color-mix(in srgb, var(--ch-danger, #dc2626) 18%, transparent); }
+        .big-state.on .dot { background: #16a34a; box-shadow: 0 0 0 5px rgba(22,163,74,.18); }
+        .big-state .t { font: 600 calc(17px * var(--ts, 1))/1.3 var(--ch-font-ui); }
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+        .chip { font: inherit; font-size: calc(14px * var(--ts, 1)); font-weight: 500; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ch-line-strong); background: var(--ch-surface); color: var(--ch-text); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .chip[aria-pressed="true"] { background: var(--ch-accent); color: var(--ch-accent-ink); border-color: transparent; }
+        .chip.quick { border-style: dashed; color: var(--ch-muted); }
+        .chip.off { opacity: .6; }
+        .field-label { font: 600 calc(12px * var(--ts, 1))/1.2 var(--ch-font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ch-muted); margin: 18px 0 6px; }
+        textarea.msg { width: 100%; min-height: 96px; font: inherit; font-size: calc(16px * var(--ts, 1)); padding: 12px; border-radius: var(--ch-r-sm, 12px); border: 1px solid var(--ch-line-strong); background: var(--input-bg, var(--ch-surface-2)); color: var(--ch-text); resize: vertical; }
+        .check { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: calc(14px * var(--ts, 1)); line-height: 1.4; cursor: pointer; }
+        .check input { width: 20px; height: 20px; accent-color: var(--ch-accent); flex: none; margin: 1px 0 0; }
+        .person { padding: 0; overflow: hidden; }
+        .person > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 16px 20px; cursor: pointer; }
+        .person > summary::-webkit-details-marker { display: none; }
+        .person .avatar { width: 44px; height: 44px; font-size: calc(18px * var(--ts, 1)); }
+        .person .who { flex: 1; min-width: 0; }
+        .person .who b { display: block; font-size: calc(17px * var(--ts, 1)); }
+        .person .who span { display: block; color: var(--ch-muted); font-size: calc(13px * var(--ts, 1)); margin-top: 2px; }
+        .person .body { padding: 0 20px 18px; border-top: 1px solid var(--ch-line); }
+        .person[open] .chev svg { transform: rotate(90deg); }
+        .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .dev { padding: 12px 0; border-top: 1px solid var(--ch-line); }
+        .dev:first-child { border-top: 0; }
+        .dev .t { font-weight: 600; font-size: calc(15px * var(--ts, 1)); display: flex; align-items: center; gap: 8px; }
+        .dev .t svg { width: 18px; height: 18px; color: var(--ch-muted); }
+        .dev .s { color: var(--ch-muted); font-size: calc(13px * var(--ts, 1)); margin-top: 2px; }
+        .prompt { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--ch-line); font-size: calc(14px * var(--ts, 1)); }
+        .prompt:first-child { border-top: 0; }
+        .prompt .grow { flex: 1; min-width: 0; }
+        .prompt .s { color: var(--ch-muted); font-size: calc(12.5px * var(--ts, 1)); }
+        .linkbtn { border: 0; background: none; color: var(--ch-accent-text, var(--ch-accent)); font: inherit; font-weight: 600; cursor: pointer; padding: 6px; min-height: 36px; }
+        .empty { color: var(--ch-muted); font-size: calc(14px * var(--ts, 1)); padding: 8px 0; }
+        .sub-h { font: 600 calc(12px * var(--ts, 1))/1.2 var(--ch-font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ch-muted); margin: 18px 0 4px; }
+        .ctl { display: grid; gap: 8px; margin-top: 8px; }
+    </style>
+</head>
+<body>
+<div id="app-root">
+    <div class="ch-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+    <header class="ch-header">
+        <div class="ch-header__bar">
+            <a class="ch-iconbtn" href="/settings/" aria-label="Back to settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+            <span class="ch-header__small" aria-hidden="true">Accounts</span>
+        </div>
+        <h1 class="ch-header__title">Accounts</h1>
+        <p class="ch-header__sub">Switch accounts on and off, send people setup prompts and change their settings. Only you can see this page.</p>
+    </header>
+
+    <main class="wrap" id="main">
+        <p class="empty" id="loading">Loading&hellip;</p>
+
+        <section class="card hidden" id="trip-card" aria-labelledby="h-trip">
+            <h2 id="h-trip">Trip accounts</h2>
+            <div class="big-state" id="trip-state"><span class="dot" aria-hidden="true"></span><div><div class="t" id="trip-state-t"></div><div class="s lead" id="trip-state-s"></div></div></div>
+            <div id="trip-rows"></div>
+            <div class="actions">
+                <button type="button" class="btn solid" id="btn-all-on">Switch all on</button>
+                <button type="button" class="btn danger" id="btn-all-off">Switch all off</button>
+            </div>
+        </section>
+
+        <section class="card hidden" id="send-card" aria-labelledby="h-send">
+            <h2 id="h-send">Send a prompt</h2>
+            <p class="lead">It pops up on their phone the next time they open Chowaniec (within a minute if it's already open). You'll see below when they've done it.</p>
+            <div class="field-label">Who</div>
+            <div class="chips" id="send-who"></div>
+            <div class="field-label">What</div>
+            <div class="seg" id="send-type" role="group" aria-label="What to ask">
+                <button type="button" data-type="install" aria-pressed="true">Install the app</button>
+                <button type="button" data-type="notifications" aria-pressed="false">Turn on notifications</button>
+                <button type="button" data-type="textsize" aria-pressed="false">Choose text size</button>
+                <button type="button" data-type="message" aria-pressed="false">Message</button>
+            </div>
+            <div id="send-msg-wrap" class="hidden"><div class="field-label"><label for="send-msg">Message</label></div><textarea class="msg" id="send-msg" maxlength="600"></textarea></div>
+            <label class="check" id="send-push-wrap"><input type="checkbox" id="send-push" checked><span>Also send a phone notification (only reaches people who already have notifications on)</span></label>
+            <div class="actions"><button type="button" class="btn solid" id="btn-send">Send</button></div>
+        </section>
+
+        <div id="people"></div>
+    </main>
+</div>
+<div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

@@ -33,7 +33,7 @@
 //   POST { action: 'video-finish', upload, poster (JPEG data URL), text?, replyTo? } -> { message }
 //   GET ?video=<id>  (Range: bytes=..)       -> 206 video bytes, at most one part per response
 // Every message GET also returns { presence, pinned } and marks the caller online.
-import { getUser, json } from '../lib/auth.mjs';
+import { getActiveUser, pausedReply, json } from '../lib/auth.mjs';
 import {
   isMessageId, latest, since, before, getMessage, getImage, postMessage, deleteMessage,
   toggleReaction, touchPresence, setTyping, clearTyping, setRead, listPresence,
@@ -57,7 +57,8 @@ import { videoLimits, startUpload, putPart, finishUpload, videoMeta, videoRange 
 const EMOJI = ['❤️', '👍', '😂', '😮', '😢', '🎉'];
 
 export default async (req, context) => {
-  const user = getUser(req);
+  const user = await getActiveUser(req);
+  if (user && user.paused) return pausedReply();
   if (!user) return json(401, { error: 'Please sign in again.' });
   const url = new URL(req.url);
 

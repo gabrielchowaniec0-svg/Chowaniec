@@ -117,7 +117,7 @@
     '.ch-nav.is-new{animation:ch-nav-in .55s cubic-bezier(.22,1,.36,1) both}',
     '@keyframes ch-nav-in{from{transform:translateY(calc(100% + 30px));opacity:0}}',
     '.ch-tab{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;padding:0;margin:0;cursor:pointer;',
-    'color:var(--ch-muted,#6b6b73);text-decoration:none;font:600 10.5px/1 var(--ch-font-ui,Outfit,system-ui,sans-serif);letter-spacing:.01em;border-radius:20px;outline:none}',
+    'color:var(--ch-muted,#6b6b73);text-decoration:none;font:600 calc(10.5px * min(var(--ts, 1), 1.3))/1 var(--ch-font-ui,Outfit,system-ui,sans-serif);letter-spacing:.01em;border-radius:20px;outline:none}',
     '.ch-tab__ic{position:relative;display:flex;align-items:center;justify-content:center;width:52px;height:30px;border-radius:15px;transition:background-color .25s ease,color .2s ease,transform .3s cubic-bezier(.34,1.4,.5,1)}',
     '.ch-tab__ic svg{width:23px;height:23px;transition:transform .3s cubic-bezier(.34,1.4,.5,1)}',
     '.ch-tab:active .ch-tab__ic{transform:scale(.88)}',
@@ -139,7 +139,7 @@
     '@keyframes ch-nav-in{from{transform:translateX(-100%);opacity:0}}',
     '.ch-nav__brand{display:flex;align-items:center;justify-content:center;width:46px;height:46px;margin:0 auto 14px;border-radius:15px;background:var(--ch-accent,#0a0a0a);color:var(--ch-accent-ink,#fff);',
     'font:600 21px/1 var(--ch-font-display,"Playfair Display",Georgia,serif);text-decoration:none;box-shadow:0 8px 18px -8px color-mix(in srgb,var(--ch-accent,#000) 70%,transparent)}',
-    '.ch-tab{flex:none;height:64px;gap:5px;font-size:11px}',
+    '.ch-tab{flex:none;height:64px;gap:5px;font-size:calc(11px * min(var(--ts, 1), 1.3))}',
     '.ch-tab__ic{width:48px;height:34px;border-radius:12px}',
     '.ch-tab:hover .ch-tab__ic{background:var(--ch-surface-2,#f4f4f5)}',
     '.ch-tab[aria-current="page"]:hover .ch-tab__ic{background:color-mix(in srgb,var(--ch-accent,#0a0a0a) 16%,transparent)}',
@@ -148,7 +148,7 @@
     // more sheet grid
     '.ch-more__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 8px;padding:4px 0 8px}',
     '@media (min-width:480px){.ch-more__grid{grid-template-columns:repeat(5,minmax(0,1fr))}}',
-    '.ch-more__item{display:flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none;color:var(--ch-text,#0a0a0a);font:500 12.5px/1.2 var(--ch-font-ui,Outfit,sans-serif);text-align:center;border-radius:16px;padding:4px 0;-webkit-tap-highlight-color:transparent}',
+    '.ch-more__item{display:flex;flex-direction:column;align-items:center;gap:8px;text-decoration:none;color:var(--ch-text,#0a0a0a);font:500 calc(12.5px * var(--ts, 1))/1.2 var(--ch-font-ui,Outfit,sans-serif);text-align:center;border-radius:16px;padding:4px 0;-webkit-tap-highlight-color:transparent}',
     '.ch-more__item:focus-visible{outline:none;box-shadow:var(--ch-focus)}',
     '.ch-more__tile{width:58px;height:58px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(150deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c) 70%);',
     'box-shadow:inset 0 -2px 0 rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.3),0 8px 16px -8px color-mix(in srgb,var(--c) 80%,transparent);transition:transform .3s cubic-bezier(.34,1.4,.5,1)}',
@@ -159,7 +159,7 @@
     '.ch-sheet.is-open .ch-more__item{animation:ch-more-in .45s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i,0) * 22ms + 60ms)}',
     '@keyframes ch-more-in{from{opacity:0;transform:translateY(10px) scale(.94)}}',
     '.ch-more__me{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border-radius:18px;background:var(--ch-surface-2,#f4f4f5);color:var(--ch-text);text-decoration:none}',
-    '.ch-more__me b{display:block;font-weight:600;font-size:15px}.ch-more__me small{display:block;color:var(--ch-muted);font-size:12.5px;margin-top:2px}',
+    '.ch-more__me b{display:block;font-weight:600;font-size:calc(15px * var(--ts, 1))}.ch-more__me small{display:block;color:var(--ch-muted);font-size:calc(12.5px * var(--ts, 1));margin-top:2px}',
     '.ch-more__me .ch-ic{margin-left:auto;color:var(--ch-faint)}',
     // swipe back
     '.ch-swipe{position:fixed;z-index:2147483300;left:0;top:50%;width:44px;height:44px;margin:-22px 0 0 -52px;border-radius:50%;display:flex;align-items:center;justify-content:center;pointer-events:none;',
@@ -212,7 +212,18 @@
     { label: 'Settings', href: '/settings/', icon: 'settings', c: '#52525b' },
     { label: 'Get the app', href: '/get-the-app/', icon: 'download', c: '#4f46e5' }
   ];
+  // Vacation accounts (Sabina, Jerzy, Ela, Robert) only have the trip chat, their messages and settings.
+  var LIMITED = !!(user() && user().limited);
+  if (LIMITED) {
+    TABS = [
+      { id: 'trip', label: 'Trip chat', href: '/group/?room=vacation', icon: 'users' },
+      { id: 'chats', label: 'Messages', href: '/messages/', icon: 'chats' },
+      { id: 'settings', label: 'Settings', href: '/settings/', icon: 'settings' }
+    ];
+    MORE = [];
+  }
   function activeTab() {
+    if (LIMITED && /^\/settings(\/|$)/.test(path)) return 'settings';
     if (path === '/' || path === '') return 'home';
     if (/^\/(messages|group)(\/|$)/.test(path)) return 'chats';
     if (/^\/games(\/|$)/.test(path)) return 'games';
@@ -248,8 +259,8 @@
     nav.className = 'ch-nav';
     nav.setAttribute('aria-label', 'Main');
     nav.hidden = true;
-    nav.innerHTML = '<a class="ch-nav__brand" href="/" aria-label="Chowaniec home">C</a>' + TABS.map(function (t) { return tabHtml(t, t.id === act); }).join('') +
-      '<button type="button" class="ch-tab ch-tab--more' + (act === 'more' ? ' is-on' : '') + '" data-tab="more" aria-haspopup="dialog" aria-expanded="false"><span class="ch-tab__ic">' + icon('grid', 23) + '</span><span class="ch-tab__label">More</span></button>';
+    nav.innerHTML = '<a class="ch-nav__brand" href="' + (LIMITED ? '/group/?room=vacation' : '/') + '" aria-label="Chowaniec home">C</a>' + TABS.map(function (t) { return tabHtml(t, t.id === act); }).join('') + (LIMITED ? '' :
+      '<button type="button" class="ch-tab ch-tab--more' + (act === 'more' ? ' is-on' : '') + '" data-tab="more" aria-haspopup="dialog" aria-expanded="false"><span class="ch-tab__ic">' + icon('grid', 23) + '</span><span class="ch-tab__label">More</span></button>');
     document.body.appendChild(nav);
     badge = nav.querySelector('.ch-tab__badge');
     nav.addEventListener('click', function (e) {
