@@ -14,6 +14,9 @@
     const selected = new Set();
     let sendType = 'install';
     const openPanels = new Set();
+    let openTargets = {};
+    let tripInfoLoaded = false;
+    let fastUntil = 0;   // refresh every few seconds for a minute after a remote action, to show the result
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -161,6 +164,90 @@
         }
     };
 
+    // ---------- help from afar ----------
+    const TARGET_ORDER = ['trip', 'messages', 'settings', 'notifications', 'install'];
+    const LANGS = [['en', 'English'], ['pl', 'Polski']];
+    function lastCommand(p, type) { return (p.commands || []).find((c) => c.type === type) || null; }
+    function fixStatus(p) {
+        const c = lastCommand(p, 'fix');
+        if (!c) return '';
+        if (c.status === 'pending') return `<p class="status">Sent ${ago(c.createdAt)}. It runs the next time Chowaniec is open on their phone (within a minute if it\u2019s open now).</p>`;
+        const r = c.report || {};
+        return `<p class="status ok">Done ${ago(c.doneAt)}${r.device ? ` on ${esc(r.device)}` : ''}. Their app reloaded with a fresh copy${r.version ? ` (it had version ${esc(r.version)})` : ''}.</p>`;
+    }
+    function openStatus(p) {
+        const c = lastCommand(p, 'open');
+        if (!c) return '';
+        if (c.status === 'pending') return `<p class="status">Waiting to open ${esc(c.label)}. It opens the next time Chowaniec is open on their phone.</p>`;
+        return `<p class="status ok">Opened ${esc(c.label)} ${ago(c.doneAt)}${c.report && c.report.device ? ` on ${esc(c.report.device)}` : ''}.</p>`;
+    }
+    function testStatus(p) {
+        const t = p.pushTest;
+        if (!t) return '';
+        if (!t.devices) return `<p class="status bad">Sent ${ago(t.sentAt)}, but no phone has notifications on. Send them the \u201cTurn on notifications\u201d prompt first.</p>`;
+        if (t.receivedAt) return `<p class="status ok">Arrived on ${esc(t.device || 'their phone')} ${Math.max(1, Math.round((t.receivedAt - t.sentAt) / 1000))} seconds after you sent it (${ago(t.receivedAt)}). Notifications work.</p>`;
+        const waited = now - t.sentAt;
+        if (waited > 3 * 60 * 1000) return `<p class="status bad">Sent to ${t.devices} device${t.devices === 1 ? '' : 's'} ${ago(t.sentAt)}, but it hasn\u2019t arrived. Their phone may be off, offline, or blocking notifications (Focus or battery saver).</p>`;
+        return `<p class="status">Sent to ${t.devices} device${t.devices === 1 ? '' : 's'} ${ago(t.sentAt)}. Waiting for their phone to confirm\u2026</p>`;
+    }
+    function helpHtml(p) {
+        const lang = (p.remote && p.remote.language && p.remote.language.value) || 'en';
+        return `
+                    <div class="sub-h">Help from afar</div>
+                    <div class="help-row">
+                        <div class="t">Fix their app</div>
+                        <p class="status">Reloads Chowaniec on their phone with a fresh copy of everything and clears anything stuck. Unsent messages are kept.</p>
+                        <div class="actions" style="margin-top:8px"><button type="button" class="btn" data-fix="${esc(p.name)}">Fix ${esc(p.name)}\u2019s app</button></div>
+                        ${fixStatus(p)}
+                    </div>
+                    <div class="help-row">
+                        <div class="t">Open a screen on their phone</div>
+                        <div class="actions" style="margin-top:8px">${TARGET_ORDER.filter((k) => openTargets[k]).map((k) => `<button type="button" class="btn" data-open="${k}" data-name="${esc(p.name)}">${esc(openTargets[k].label)}</button>`).join('')}</div>
+                        <label class="check" style="margin-top:8px"><input type="checkbox" data-openpush="${esc(p.name)}" checked><span>Also send a notification they can tap, in case the app is closed</span></label>
+                        ${openStatus(p)}
+                    </div>
+                    <div class="help-row">
+                        <div class="t">Test notifications</div>
+                        <p class="status">Sends a test notification and shows you here whether it actually reached their phone.</p>
+                        <div class="actions" style="margin-top:8px"><button type="button" class="btn" data-testpush="${esc(p.name)}">Send a test</button></div>
+                        ${testStatus(p)}
+                    </div>
+                    ${p.limited ? `<div class="help-row">
+                        <div class="t">Language</div>
+                        <div class="seg" role="group" aria-label="${esc(p.name)}'s language" style="margin-top:8px">${LANGS.map(([k, l]) => `<button type="button" data-lang="${k}" data-name="${esc(p.name)}" aria-pressed="${k === lang}">${l}</button>`).join('')}</div>
+                        <p class="status">Switches their app\u2019s buttons and menus. Messages stay as people wrote them.</p>
+                    </div>` : ''}`;
+    }
+
+    // ---------- trip info card ----------
+    function renderTripInfo(info) {
+        $('tripinfo-card').classList.remove('hidden');
+        const form = $('tripinfo-form');
+        if (!tripInfoLoaded || !form.contains(document.activeElement)) {
+            form.querySelectorAll('[data-ti]').forEach((t) => { t.value = (info.sections && info.sections[t.dataset.ti]) || ''; });
+            tripInfoLoaded = true;
+        }
+        $('tripinfo-when').textContent = info.updatedAt ? `Last saved ${ago(info.updatedAt)}` : 'Not saved yet';
+    }
+    $('tripinfo-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const sections = {};
+        $('tripinfo-form').querySelectorAll('[data-ti]').forEach((t) => { sections[t.dataset.ti] = t.value; });
+        const btn = $('btn-tripinfo');
+        btn.disabled = true;
+        try {
+            await api('POST', { action: 'trip-info', sections });
+            toast('Trip info saved. Everyone in the trip chat sees it now.');
+            tripInfoLoaded = false;
+            document.activeElement && document.activeElement.blur && document.activeElement.blur();
+            await load();
+        } catch (err) {
+            toast(err.message, true);
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
     // ---------- people ----------
     function renderPeople() {
         $('people').innerHTML = people.map((p) => {
@@ -195,6 +282,7 @@
                         <button type="button" class="btn" data-quickprompt="install" data-name="${esc(p.name)}">Install the app</button>
                         <button type="button" class="btn" data-quickprompt="notifications" data-name="${esc(p.name)}">Turn on notifications</button>
                     </div>
+                    ${helpHtml(p)}
                     <div class="sub-h">Text size (changes it on their phone)</div>
                     <div class="seg" role="group" aria-label="${esc(p.name)}'s text size">${SIZES.map(([k, l]) => `<button type="button" data-size="${k}" data-name="${esc(p.name)}" aria-pressed="${k === curSize}">${l}</button>`).join('')}</div>
                     <div class="sub-h">Notify them about</div>
@@ -240,6 +328,18 @@
         const name = b.dataset.name;
         if (b.dataset.quickprompt) {
             await act({ action: 'prompt', names: [name], type: b.dataset.quickprompt, push: true }, `Asked ${name}: ${PROMPT_LABEL[b.dataset.quickprompt].toLowerCase()}`);
+        } else if (b.dataset.fix) {
+            fastUntil = Date.now() + 90 * 1000;
+            await act({ action: 'fix', name: b.dataset.fix }, `${b.dataset.fix}\u2019s app will refresh the next time it\u2019s open`);
+        } else if (b.dataset.open) {
+            const box = $('people').querySelector(`[data-openpush="${CSS.escape(name)}"]`);
+            fastUntil = Date.now() + 90 * 1000;
+            await act({ action: 'open', name, target: b.dataset.open, push: !!(box && box.checked) }, `Opening ${openTargets[b.dataset.open].label} on ${name}\u2019s phone`);
+        } else if (b.dataset.testpush) {
+            fastUntil = Date.now() + 3 * 60 * 1000;
+            await act({ action: 'test-push', name: b.dataset.testpush }, `Test sent to ${b.dataset.testpush}`);
+        } else if (b.dataset.lang) {
+            await act({ action: 'language', name, lang: b.dataset.lang }, `${name}\u2019s app will switch to ${b.dataset.lang === 'pl' ? 'Polish' : 'English'} within a minute`);
         } else if (b.dataset.size) {
             await act({ action: 'text-size', name, size: b.dataset.size }, `${name}'s text size: ${SIZE_LABEL[b.dataset.size]}`);
         } else if (b.dataset.msgs) {
@@ -290,18 +390,25 @@
             const data = await api('GET');
             people = data.people || [];
             now = data.now || Date.now();
+            openTargets = data.openTargets || {};
+            if (data.tripInfo) renderTripInfo(data.tripInfo);
             $('loading').classList.add('hidden');
             $('send-card').classList.remove('hidden');
             $('send-push-wrap').classList.toggle('hidden', !data.pushReady);
             renderTrip();
             renderWho();
             // Don't redraw while a passcode is being typed.
-            const typing = document.activeElement && document.activeElement.tagName === 'INPUT' && $('people').contains(document.activeElement) && document.activeElement.value;
+            const typing = document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'checkbox' && $('people').contains(document.activeElement) && document.activeElement.value;
             if (!typing) renderPeople();
         } catch (e) {
             $('loading').textContent = e.message;
         }
     }
     load();
-    setInterval(() => { if (document.visibilityState === 'visible') load(); }, 20000);
+    let lastLoad = Date.now();
+    setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        const gap = Date.now() < fastUntil ? 5000 : 20000;
+        if (Date.now() - lastLoad >= gap) { lastLoad = Date.now(); load(); }
+    }, 1000);
 })();

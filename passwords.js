@@ -133,6 +133,16 @@ if (typeof window !== 'undefined') {
     }
 
     window.setChowaniecSession = function (user) {
+      // Polish is only for the trip accounts; their language comes with the sign-in (and Gabriel can change it later).
+      try {
+        if (!user || !user.limited) localStorage.removeItem('chowaniec_lang');
+        else if (user.lang === 'pl' || user.lang === 'en') localStorage.setItem('chowaniec_lang', user.lang);
+        if (localStorage.getItem('chowaniec_lang') === 'pl' && !window.ChowaniecI18n && document.head) {
+          const tag = document.createElement('script');
+          tag.src = '/i18n.js';
+          document.head.appendChild(tag);
+        }
+      } catch (e) { /* storage blocked */ }
       user = plainUser(user);
       sessionStorage.setItem('chowaniec_authenticated', 'true');
       sessionStorage.setItem('chowaniec_user', JSON.stringify(user));

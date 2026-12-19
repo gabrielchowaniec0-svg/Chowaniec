@@ -62,14 +62,12 @@ export function familyNames() {
 
 // Trip accounts Gabriel has switched off are hidden everywhere: chat members, @mentions,
 // direct messages, notifications. The list is refreshed on every signed-in request.
+// (accounts.mjs caches the switches for a few seconds and updates that copy at once when Gabriel flips one.)
 let HIDDEN = new Set();
-let hiddenAt = 0;
 export async function refreshHidden() {
-  if (Date.now() - hiddenAt < 3000) return HIDDEN;
   try {
     const { pausedNames } = await import('./accounts.mjs');
     HIDDEN = new Set(await pausedNames());
-    hiddenAt = Date.now();
   } catch (e) { /* keep the last list */ }
   return HIDDEN;
 }
