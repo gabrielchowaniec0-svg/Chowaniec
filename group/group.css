@@ -1038,3 +1038,19 @@ body:has(#sheet-backdrop:not(.hidden)) #bob-float { opacity: 0; pointer-events: 
 body[data-muted="1"] #btn-info .wordmark::after { content: ''; display: inline-block; width: .8em; height: .8em; margin-left: .3em; vertical-align: -.05em; background: currentColor; opacity: .55;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.27 21a2 2 0 0 0 3.46 0M17 17H4a1 1 0 0 1-.74-1.67C4.59 13.96 6 12.5 6 8a6 6 0 0 1 .26-1.74M8.67 3.03A6 6 0 0 1 18 8c0 1.5.15 2.68.4 3.65M2 2l20 20'/%3E%3C/svg%3E") center / contain no-repeat;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.27 21a2 2 0 0 0 3.46 0M17 17H4a1 1 0 0 1-.74-1.67C4.59 13.96 6 12.5 6 8a6 6 0 0 1 .26-1.74M8.67 3.03A6 6 0 0 1 18 8c0 1.5.15 2.68.4 3.65M2 2l20 20'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* Announcements: "Got it" check-off (extras.js) */
+.ann-flag { display: inline-flex; align-items: center; gap: 6px; color: var(--ai-acc-text, #6d28d9); }
+.bubble.rich-ann { width: min(320px, 80vw); }
+.ann { white-space: normal; display: flex; flex-direction: column; gap: 8px; }
+.ann-text { font-size: calc(17px * var(--ts, 1)); line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+.ann-meta { font-size: calc(13px * var(--ts, 1)); opacity: .7; }
+.ann-wait { font-size: calc(14px * var(--ts, 1)); line-height: 1.4; }
+.ann-wait.all { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.ann-ack, .ann-remind { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 999px; border: 0; font: inherit; font-weight: 700; font-size: calc(17px * var(--ts, 1)); cursor: pointer; }
+.ann-ack { background: var(--text); color: var(--bg); }
+.mine .ann-ack { background: var(--mine-fg); color: var(--mine-bg); }
+.ann-remind { min-height: 44px; font-size: calc(15px * var(--ts, 1)); background: transparent; color: inherit; border: 1.5px solid currentColor; }
+.ann-remind:disabled { opacity: .5; }
+.ann-done { display: inline-flex; align-items: center; gap: 6px; font-size: calc(14px * var(--ts, 1)); font-weight: 600; opacity: .8; }
+.ann-help { margin: 0; font-size: calc(14px * var(--ts, 1)); opacity: .75; line-height: 1.4; }

@@ -57,6 +57,91 @@
         return `<div class="poll${p.closed ? ' closed' : ''}"><div class="poll-q">${esc(p.question)}</div><div class="poll-meta">${meta}</div>${rows}</div>`;
     }
 
+    // ---------------------------------------------------------------- announcements ("Got it")
+    // A host posts one; everyone taps "Got it"; the sender sees who hasn't yet and can send them a reminder.
+
+    // Chat bubbles are left alone by the Polish translator (they hold people's own words), so translate here.
+    const T = (s) => (window.ChowaniecI18n ? window.ChowaniecI18n.t(s) : s);
+    function annPeople(m) {
+        const list = G.roomPeople ? G.roomPeople() : (G.state.people || []);
+        return list.map((p) => (typeof p === 'string' ? p : p && p.name)).filter((n) => n && !G.isAiName(n) && !G.sameName(n, m.user));
+    }
+    function announceHtml(m) {
+        const a = m.announce || {};
+        const acks = a.acks || {};
+        const me = G.myName();
+        const people = annPeople(m);
+        const seen = people.filter((n) => Object.keys(acks).some((k) => G.sameName(k, n)));
+        const waiting = people.filter((n) => !seen.includes(n));
+        const u = G.state.user;
+        const sender = G.isMine(m) || !!(u && u.host);
+        const iAck = Object.keys(acks).some((k) => G.sameName(k, me));
+        let foot = '';
+        if (G.isMine(m)) foot = '';
+        else if (iAck) foot = `<div class="ann-done">${SVG.check}<span>${T('You’ve seen this')}</span></div>`;
+        else foot = `<button type="button" class="ann-ack" data-x="ann-ack" data-mid="${esc(m.id)}">${SVG.check}<span>${T('Got it')}</span></button>`;
+        let status = `<div class="ann-meta">${esc(T(`${seen.length} of ${people.length} ${people.length === 1 ? 'person has' : 'people have'} seen it`))}</div>`;
+        if (sender) {
+            status += waiting.length
+                ? `<div class="ann-wait"><span>${T('Waiting for')}</span> ${waiting.map((n) => `<b>${esc(n)}</b>`).join(', ')}</div><button type="button" class="ann-remind" data-x="ann-remind" data-mid="${esc(m.id)}">${T('Send a reminder')}</button>`
+                : (people.length ? `<div class="ann-wait all">${SVG.check}<span>${T('Everyone has seen it')}</span></div>` : '');
+        }
+        return `<div class="ann"><span class="msg-text ann-text">${esc(m.text)}</span>${status}${foot}</div>`;
+    }
+    async function ackAnnouncement(mid) {
+        const m = G.findMessage(mid);
+        if (!m || !m.announce) return;
+        const before = m.announce;
+        G.upsert([Object.assign({}, m, { announce: Object.assign({}, before, { acks: Object.assign({}, before.acks, { [G.myName()]: Date.now() }) }) })]);
+        G.render('auto');
+        if (G.hap) G.hap('success');
+        try {
+            const data = await G.api(API, { method: 'POST', body: { action: 'ack', id: mid } });
+            if (data && data.message) { G.upsert([data.message]); G.render('auto'); }
+        } catch (e) {
+            G.upsert([Object.assign({}, m, { announce: before })]);
+            G.render('auto');
+            if (e.status !== 401) G.toast(e.message, 'error');
+        }
+    }
+    async function remindAnnouncement(mid, btn) {
+        if (btn) btn.disabled = true;
+        try {
+            const data = await G.api(API, { method: 'POST', body: { action: 'remind', id: mid } });
+            if (data && data.message) { G.upsert([data.message]); G.render('auto'); }
+            const n = (data.waiting || []).length;
+            G.toast(n ? `Reminder sent to ${data.waiting.join(', ')}.` : 'Everyone has already seen it.');
+        } catch (e) {
+            if (e.status !== 401) G.toast(e.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+    function openAnnounceForm() {
+        closeAnnounceForm();
+        const el = document.createElement('div');
+        el.id = 'announce-form';
+        el.className = 'x-sheet';
+        el.innerHTML = `<div class="x-sheet-head"><b>New announcement</b><button type="button" data-x="ann-close" aria-label="Close">✕</button></div>` +
+            `<form id="announce-new" class="sheet-new" autocomplete="off"><label>What should everyone know?<textarea id="announce-text" rows="4" maxlength="1000"></textarea></label>` +
+            `<p class="ann-help">Everyone gets a notification and taps “Got it”. You’ll see who hasn’t, and can remind them.</p>` +
+            `<button type="button" class="thread-send" data-x="ann-post">Post announcement</button></form>`;
+        document.body.appendChild(el);
+        $('announce-new').addEventListener('submit', (e) => e.preventDefault());
+        setTimeout(() => { const t = $('announce-text'); if (t) t.focus(); }, 50);
+    }
+    function closeAnnounceForm() { const el = $('announce-form'); if (el) el.remove(); }
+    async function postAnnouncement() {
+        const box = $('announce-text');
+        const text = box && box.value.trim();
+        if (!text) { G.toast('Write the announcement first.', 'error'); return; }
+        try {
+            const data = await G.api(API, { method: 'POST', body: { action: 'announce', text } });
+            closeAnnounceForm();
+            if (data && data.message) { G.state.confirmed.add(data.message.id); G.upsert([data.message]); G.render('bottom'); }
+        } catch (e) { if (e.status !== 401) G.toast(e.message || 'Couldn’t post it.', 'error'); }
+    }
+
     async function castVote(mid, optionId) {
         const m = G.findMessage(mid);
         if (!m || !m.poll || m.poll.closed) return;
@@ -715,12 +800,14 @@
             const stickerBtn = e.target.closest('#btn-sticker');
             const sheetBtn = e.target.closest('#btn-sheet');
             const shareBtn = e.target.closest('#btn-share');
+            const annBtn = e.target.closest('#btn-announce');
             if (e.target.closest('#btn-smart')) { toggleSmart(); return; }
             setPlus(false);
             if (pollBtn) openPollModal();
             if (stickerBtn) openStickers();
             if (sheetBtn) openSheetForm();
             if (shareBtn) openShare();
+            if (annBtn) openAnnounceForm();
             return;
         }
         if (!$('plus-popup').classList.contains('hidden')) setPlus(false);
@@ -731,6 +818,10 @@
         switch (x) {
             case 'vote': castVote(t.dataset.mid, t.dataset.opt); break;
             case 'close-poll': G.closeActions(); closePoll(t.dataset.id); break;
+            case 'ann-ack': ackAnnouncement(t.dataset.mid); break;
+            case 'ann-remind': remindAnnouncement(t.dataset.mid, t); break;
+            case 'ann-close': closeAnnounceForm(); break;
+            case 'ann-post': postAnnouncement(); break;
             case 'voice-play': playVoice(t.dataset.mid); break;
             case 'voice-speed': cycleSpeed(); break;
             case 'voice-seek': {
@@ -785,6 +876,7 @@
         setInterval(() => { if (document.visibilityState === 'visible') loadScheduled(); }, 60000);
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadScheduled(); });
         simplifyForLimited();
+        if (G.state.user && G.state.user.host && !G.isDm) { const b = $('btn-announce'); if (b) b.classList.remove('hidden'); }
         if (!(G.state.user && G.state.user.limited)) showTipOnce();
     }
 
@@ -1068,6 +1160,7 @@
 
     window.GroupExtras = {
         richHtml(m) {
+            if (m && m.announce) return announceHtml(m);
             if (m && m.poll && Array.isArray(m.poll.options)) return pollHtml(m);
             if (m && m.sheet) return sheetHtml(m);
             if (m && m.sticker && stickerOf(m.sticker)) return stickerHtml(m);
@@ -1075,7 +1168,7 @@
             if (m && (m.video || m.gif) && window.GroupMedia) return window.GroupMedia.richHtml(m);
             return '';
         },
-        richClass(m) { return m.video || m.gif ? 'rich-media' : m.poll ? 'rich-poll' : m.sheet ? 'rich-poll' : m.sticker ? 'rich-sticker' : 'rich-voice'; },
+        richClass(m) { return m.announce ? 'rich-poll rich-ann' : m.video || m.gif ? 'rich-media' : m.poll ? 'rich-poll' : m.sheet ? 'rich-poll' : m.sticker ? 'rich-sticker' : 'rich-voice'; },
         sig: sheetSig,
         menuItems(m) {
             let out = '';

@@ -12,6 +12,7 @@ import { monthlySummary } from '../lib/ambassadors-store.mjs';
 import { createNote } from '../lib/notes-store.mjs';
 import { sendPush } from '../lib/push.mjs';
 import { sendDueNoteReminders } from '../lib/note-reminders.mjs';
+import { sendTripMorning } from '../lib/trip.mjs';
 
 export default async () => {
   const sent = await deliverDue(publishMessage);
@@ -32,6 +33,11 @@ export default async () => {
     } catch (e) {
       console.error('Ambassador summary failed:', e.message);
     }
+  }
+  try {
+    reminders += await sendTripMorning();     // 8 am on the trip: today's plan for everyone in the trip chat
+  } catch (e) {
+    console.error('Trip morning failed:', e.message);
   }
   let nights = 0;
   try {

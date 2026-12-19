@@ -237,10 +237,15 @@ export const TRIP_SECTIONS = ['flights', 'hotel', 'plan', 'emergency', 'other'];
 export async function getTripInfo() {
   return (await store().get('trip-info', { type: 'json' })) || { sections: {}, updatedAt: 0 };
 }
-export async function saveTripInfo(sections) {
+const isDay = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+// `dates`: { start, end } (YYYY-MM-DD, trip time) and `morning` (send everyone the day's plan at 8 am).
+export async function saveTripInfo(sections, { start, end, morning } = {}) {
   const clean = {};
   for (const k of TRIP_SECTIONS) clean[k] = str(sections && sections[k], 2000).trim();
-  const info = { sections: clean, updatedAt: Date.now() };
+  const s = isDay(start) ? start : '';
+  let e = isDay(end) ? end : '';
+  if (s && e && e < s) e = s;
+  const info = { sections: clean, start: s, end: e || s, morning: morning !== false, updatedAt: Date.now() };
   await store().setJSON('trip-info', info);
   return info;
 }

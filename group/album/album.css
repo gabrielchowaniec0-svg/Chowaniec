@@ -1,0 +1,62 @@
+/* Trip photo album: every photo and video from a chat, grouped by day. */
+html, body { margin: 0; background: var(--ch-bg); color: var(--ch-text); font-family: var(--ch-font-ui, 'Outfit', system-ui, sans-serif); }
+body { min-height: 100vh; -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+.al-wrap { max-width: 960px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; }
+
+.al-head { position: sticky; top: 0; z-index: 20; background: var(--ch-glass-bg, var(--ch-bg)); -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px); border-bottom: 1px solid var(--ch-line); padding-top: env(safe-area-inset-top, 0px); }
+.al-head-in { display: flex; align-items: center; gap: 10px; min-height: 56px; }
+.al-icon { width: 44px; height: 44px; margin-left: -8px; display: flex; align-items: center; justify-content: center; color: var(--ch-text); border-radius: 999px; flex: none; }
+.al-title { flex: 1; min-width: 0; }
+.al-title h1 { margin: 0; font: 400 calc(24px * var(--ts, 1))/1.15 var(--ch-font-display, 'Playfair Display', Georgia, serif); }
+.al-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding-bottom: 8px; }
+.al-sub { margin: 0; font-size: calc(14px * var(--ts, 1)); color: var(--ch-muted); }
+
+.al-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--ch-line-strong); background: var(--ch-surface); color: var(--ch-text); font: 600 calc(15px * var(--ts, 1)) var(--ch-font-ui, system-ui); cursor: pointer; flex: none; }
+.al-pill.solid { background: var(--ch-text); color: var(--ch-bg); border-color: transparent; }
+.al-pill.dark { background: rgba(255, 255, 255, 0.16); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
+.al-pill:disabled { opacity: 0.55; }
+
+.al-empty { text-align: center; color: var(--ch-muted); padding: 64px 16px; font-size: calc(16px * var(--ts, 1)); line-height: 1.5; }
+
+.al-today { margin: 18px 0 4px; border-radius: 22px; overflow: hidden; position: relative; background: #111; color: #fff; min-height: 180px; display: flex; align-items: flex-end; }
+.al-today img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.75; }
+.al-today .in { position: relative; width: 100%; padding: 18px; display: flex; align-items: flex-end; gap: 12px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.6)); box-sizing: border-box; }
+.al-today .tx { flex: 1; min-width: 0; }
+.al-today b { display: block; font: 400 calc(24px * var(--ts, 1))/1.2 var(--ch-font-display, Georgia, serif); }
+.al-today span { font-size: calc(14px * var(--ts, 1)); opacity: 0.85; }
+
+.al-day { margin: 26px 0 8px; }
+.al-day-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.al-day-h h2 { margin: 0; font-size: calc(18px * var(--ts, 1)); font-weight: 600; flex: 1; min-width: 0; }
+.al-day-h h2 small { display: block; font-weight: 400; font-size: calc(14px * var(--ts, 1)); color: var(--ch-muted); }
+.al-day-h .al-pill { min-height: 40px; padding: 0 14px; font-size: calc(14px * var(--ts, 1)); }
+
+.al-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; border-radius: 14px; overflow: hidden; }
+@media (min-width: 640px) { .al-grid { grid-template-columns: repeat(5, 1fr); } }
+.al-tile { position: relative; aspect-ratio: 1; border: 0; padding: 0; margin: 0; background: var(--ch-surface-2); cursor: pointer; overflow: hidden; }
+.al-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.al-tile .vb { position: absolute; left: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; font-weight: 600; }
+.al-tile .noposter { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--ch-muted); }
+
+.al-more { display: block; margin: 24px auto 40px; }
+
+.al-viewer { position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; display: flex; flex-direction: column; }
+.al-v-top { display: flex; align-items: center; gap: 6px; padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px 16px; }
+.al-v-cap { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: calc(14px * var(--ts, 1)); }
+.al-v-cap b { font-size: calc(16px * var(--ts, 1)); }
+.al-v-cap span { opacity: 0.75; }
+.al-v-btn { width: 48px; height: 48px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.12); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.al-v-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; touch-action: pan-y; }
+.al-v-stage img, .al-v-stage video { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.al-v-stage img.fade { animation: alFade 0.7s ease; }
+@keyframes alFade { from { opacity: 0; } }
+.al-v-text { margin: 0; padding: 10px 20px; font-size: calc(15px * var(--ts, 1)); line-height: 1.4; text-align: center; opacity: 0.9; min-height: 1em; }
+.al-v-text:empty { display: none; }
+.al-v-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.14); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.al-v-nav.prev { left: 10px; }
+.al-v-nav.next { right: 10px; }
+.al-v-bottom { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 14px); }
+.al-v-pos { font-size: calc(14px * var(--ts, 1)); opacity: 0.8; }
+
+.al-toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%); z-index: 200; max-width: calc(100% - 32px); box-sizing: border-box; padding: 12px 18px; border-radius: 16px; background: var(--ch-text); color: var(--ch-bg); font-size: calc(15px * var(--ts, 1)); box-shadow: var(--ch-shadow-3); }

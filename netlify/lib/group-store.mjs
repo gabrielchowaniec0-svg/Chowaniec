@@ -153,7 +153,7 @@ export async function getImage(id) {
 }
 
 // Stores a message and returns it. `author` is a family name or AI_NAME.
-export async function postMessage({ author, text, image, replyTo, kind = 'user', poll, voice, video, gif, link, onBehalfOf, sticker, thread, sheet, important, game, gamenight, record, room = DEFAULT_ROOM }) {
+export async function postMessage({ author, text, image, replyTo, kind = 'user', poll, voice, video, gif, link, onBehalfOf, sticker, thread, sheet, important, game, gamenight, record, announce, room = DEFAULT_ROOM }) {
   const clean = String(text || '').trim().slice(0, MAX_TEXT);
   const wantsImportant = kind !== 'system' && !!(important || hasImportant(clean));
   if (wantsImportant && !isHostName(onBehalfOf || author)) {
@@ -189,6 +189,7 @@ export async function postMessage({ author, text, image, replyTo, kind = 'user',
     ...(game ? { game } : {}),            // a live game card: { session, gameId, by, snap? } (see games-cards.mjs)
     ...(gamenight ? { gamenight } : {}),  // a game night card: { id, view: 'card' | 'score', after? }
     ...(record ? { record } : {}),        // a "new family record" card: { game, name, score }
+    ...(announce ? { announce } : {}),    // an announcement people tick off: { acks: { name: time } }
     ...(wantsImportant ? { important: true } : {}),
     ...(thread ? { thread } : {})
   };
@@ -278,6 +279,27 @@ export async function searchMessages(room, { q = '', user = '', from = '', to = 
     if (scanned > 3000) return { hits, scanned, complete: false };
   }
   return { hits, scanned, complete: true };
+}
+
+// Every photo and video shared in a chat, newest first (the trip album). Light records only.
+export async function listMedia(room = DEFAULT_ROOM, { limit = 1000, maxScan = 6000 } = {}) {
+  const items = [];
+  let scanned = 0;
+  for (const day of await days(room)) {
+    const list = await load((await idsForDay(day, room)).reverse(), room);
+    scanned += list.length;
+    for (const m of list) {
+      if (m.kind === 'system' || (!m.image && !m.video)) continue;
+      items.push({
+        id: m.id, user: m.onBehalfOf || m.user, createdAt: m.createdAt, text: String(m.text || '').slice(0, 300),
+        ...(m.image ? { image: m.image } : {}),
+        ...(m.video ? { video: { id: m.video.id, poster: m.video.poster || null, duration: m.video.duration || 0, type: m.video.type || 'video/mp4' } } : {})
+      });
+      if (items.length >= limit) return { items, complete: false };
+    }
+    if (scanned >= maxScan) return { items, complete: false };
+  }
+  return { items, complete: true };
 }
 
 export async function deleteMessage(id, room = DEFAULT_ROOM) {

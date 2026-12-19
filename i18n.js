@@ -392,7 +392,40 @@
     'Emergency numbers': 'Numery alarmowe',
     'Other': 'Inne',
     'Show trip info': 'Pokaż informacje o wyjeździe',
-    'Updated': 'Zaktualizowano'
+    'Updated': 'Zaktualizowano',
+    // trip countdown, album and announcements
+    'Today:': 'Dziś:',
+    'The trip starts tomorrow': 'Wyjazd już jutro',
+    'Nothing written for today. Enjoy!': 'Na dziś nic nie zaplanowano. Miłego dnia!',
+    'Trip photos': 'Zdjęcia z wyjazdu',
+    'Chat photos': 'Zdjęcia z czatu',
+    'Back to the chat': 'Wróć do czatu',
+    'Save all': 'Zapisz wszystko',
+    'Loading photos…': 'Wczytywanie zdjęć…',
+    'Photo viewer': 'Przeglądanie zdjęć',
+    'Save to your phone': 'Zapisz na telefonie',
+    'Previous': 'Poprzednie',
+    'Next': 'Następne',
+    'Pause': 'Pauza',
+    'Play': 'Odtwórz',
+    'Slideshow': 'Pokaz zdjęć',
+    'Best of today': 'Najlepsze z dzisiaj',
+    'Latest day': 'Ostatni dzień',
+    'Photos and videos sent in the trip chat will show up here, sorted by day.': 'Tutaj pojawią się zdjęcia i filmy z czatu wyjazdu, ułożone według dni.',
+    'Photos and videos sent in this chat will show up here.': 'Tutaj pojawią się zdjęcia i filmy z tego czatu.',
+    'Showing the most recent photos.': 'Pokazujemy najnowsze zdjęcia.',
+    'You’re not in this chat.': 'Nie należysz do tego czatu.',
+    'Couldn’t load the photos. Check your connection and try again.': 'Nie udało się wczytać zdjęć. Sprawdź internet i spróbuj ponownie.',
+    'Getting it ready…': 'Przygotowuję…',
+    'Saved to your downloads.': 'Zapisano w pobranych plikach.',
+    'Couldn’t save right now. Try again in a moment.': 'Nie udało się zapisać. Spróbuj za chwilę.',
+    'Announcement': 'Ogłoszenie',
+    'Got it': 'Rozumiem',
+    'You’ve seen this': 'Potwierdzone',
+    'Waiting for': 'Czekamy na',
+    'Send a reminder': 'Wyślij przypomnienie',
+    'Everyone has seen it': 'Wszyscy już potwierdzili',
+    'Everyone has already seen it.': 'Wszyscy już potwierdzili.'
   };
 
   // Face ID words used inside longer sentences.
@@ -403,6 +436,7 @@
   const DAYS = { Mon: 'pon', Tue: 'wt', Wed: 'śr', Thu: 'czw', Fri: 'pt', Sat: 'sob', Sun: 'niedz' };
   const longDate = (s) => s.replace(/(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}), (\d{4})/g, (m, mo, d, y) => `${d} ${MONTHS[mo]} ${y}`);
   const people = (n) => { const k = Number(n); const last = k % 10; const tens = k % 100; return k === 1 ? '1 osoba' : (last >= 2 && last <= 4 && !(tens >= 12 && tens <= 14)) ? `${k} osoby` : `${k} osób`; };
+  const plural = (n, one, few, many) => { const k = Number(n); const last = k % 10; const tens = k % 100; return `${k} ${k === 1 ? one : (last >= 2 && last <= 4 && !(tens >= 12 && tens <= 14)) ? few : many}`; };
   const and = (s) => s.replace(/,? and /g, ' i ');
 
   // ---------- sentences with names, numbers or dates ----------
@@ -446,7 +480,16 @@
     [/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})(.*)$/, (m, d, mo, n, rest) => `${DAYS[d]}, ${n} ${MON[mo]}${rest}`],
     [/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/, (m, d) => ({ Monday: 'Poniedziałek', Tuesday: 'Wtorek', Wednesday: 'Środa', Thursday: 'Czwartek', Friday: 'Piątek', Saturday: 'Sobota', Sunday: 'Niedziela' }[d])],
     [/^Updated (.+)$/, (m, t) => `Zaktualizowano ${longDate(t).replace(/^(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2})$/, (x, mo, d) => `${d} ${MONTHS[mo]}`)}`],
-    [/^· by (.+)$/, (m, n) => `· ${n}`]
+    [/^· by (.+)$/, (m, n) => `· ${n}`],
+    [/^Trip in (\d+) days$/, (m, n) => `Wyjazd za ${n} dni`],
+    [/^Day (\d+) of (\d+)$/, (m, a, b) => `Dzień ${a} z ${b}`],
+    [/^(\d+) of (\d+) (?:people have|person has) seen it$/, (m, a, b) => `Potwierdzenia: ${a} z ${b}`],
+    [/^(\d+) photos?(?: · (\d+) videos?)?$/, (m, a, b) => plural(a, 'zdjęcie', 'zdjęcia', 'zdjęć') + (b ? ` · ${plural(b, 'film', 'filmy', 'filmów')}` : '')],
+    [/^(\d+) videos?$/, (m, a) => plural(a, 'film', 'filmy', 'filmów')],
+    [/^Getting (\d+) ready…$/, (m, n) => `Przygotowuję: ${n}…`],
+    [/^(\d+) saved to your downloads\.$/, (m, n) => `Zapisano w pobranych plikach: ${n}.`],
+    [/^(Photo|Video) from (.+)$/, (m, k, n) => `${k === 'Photo' ? 'Zdjęcie' : 'Film'}: ${n}`],
+    [/^(Slideshow of|Save) ((?:poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela).*)$/, (m, k, d) => `${k === 'Save' ? 'Zapisz' : 'Pokaz zdjęć'}: ${d}`]
   ];
 
   const norm = (s) => s.replace(/'/g, '’').replace(/\s+/g, ' ').trim();

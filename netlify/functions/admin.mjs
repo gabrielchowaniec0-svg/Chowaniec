@@ -15,7 +15,7 @@
 //   POST { action: 'open', name, target, push? }                      open a screen on their phone (see OPEN_TARGETS)
 //   POST { action: 'test-push', name }                                send a test notification; their phone reports when it arrives
 //   POST { action: 'language', name, lang: 'en'|'pl' }                the app's language (trip accounts)
-//   POST { action: 'trip-info', sections: { flights, hotel, plan, emergency, other } }   the card at the top of the trip chat
+//   POST { action: 'trip-info', sections: { flights, hotel, plan, emergency, other }, start, end, morning }   the card at the top of the trip chat
 import { getUser, json } from '../lib/auth.mjs';
 import {
   isAdmin, accountList, accountByName, getControl, isEnabledIn, setEnabled, signOutEverywhere,
@@ -88,7 +88,7 @@ export default async (req) => {
   try { body = await req.json(); } catch (e) { return json(400, { error: 'Invalid request.' }); }
   if (!body || typeof body !== 'object') return json(400, { error: 'Invalid request.' });
   if (body.action === 'trip-info') {
-    return json(200, { ok: true, info: await saveTripInfo(body.sections || {}) });
+    return json(200, { ok: true, info: await saveTripInfo(body.sections || {}, { start: body.start, end: body.end, morning: body.morning }) });
   }
   const names = (Array.isArray(body.names) ? body.names : [body.name]).filter((n) => typeof n === 'string' && accountByName(n) && n !== user.name);
   if (!names.length) return json(400, { error: 'Pick someone first.' });

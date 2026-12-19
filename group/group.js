@@ -237,7 +237,8 @@
         const hidden = typeof window.chowaniecHidden === 'function' ? window.chowaniecHidden() : [];
         const room = (state.rooms || []).find((r) => r.id === ROOM);
         const list = room && Array.isArray(room.members) ? room.members : state.people;
-        return list.filter((n) => !hidden.some((h) => sameName(h, n)));
+        // You are never hidden from yourself (before the first check-in every trip account is assumed hidden).
+        return list.filter((n) => sameName(n, myName()) || !hidden.some((h) => sameName(h, n)));
     }
 
     function loadPeople() {
@@ -583,7 +584,7 @@
         const time = escapeHtml(timeLabel(t));
         // NB: the bubble is white-space: pre-wrap, so its inner HTML must not contain stray whitespace.
         let inner = '';
-        if (m.important) inner += `<span class="imp-flag">🚨 Important</span>`;
+        if (m.important) inner += m.announce ? `<span class="imp-flag ann-flag"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Zm13-3a5 5 0 0 1 0 8m2.5-10.5a8.5 8.5 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${escapeHtml(window.ChowaniecI18n ? window.ChowaniecI18n.t('Announcement') : 'Announcement')}</span>` : `<span class="imp-flag">🚨 Important</span>`;
         if (m.replyTo && typeof m.replyTo === 'object') {
             const rt = m.replyTo;
             const rtText = rt.text ? snippet(rt.text, 140) : 'Photo';
@@ -688,7 +689,7 @@
                 end: !continues(m, next),
                 mentionsMe: mentionsMe(m)
             };
-            const sig = JSON.stringify([m.text, m.image, m._localImage ? m._localImage.length : 0, m.replyTo, m.reactions, m._pending, m.user, m.kind, m.onBehalfOf, flags, dayLabel(t), timeLabel(t), state.people.length, m.poll, m.voice, m.sticker, m.threadCount, m.sheet, m.important, m.listenedBy, window.GroupExtras && window.GroupExtras.sig ? window.GroupExtras.sig(m) : '']);
+            const sig = JSON.stringify([m.text, m.image, m._localImage ? m._localImage.length : 0, m.replyTo, m.reactions, m._pending, m.user, m.kind, m.onBehalfOf, flags, dayLabel(t), timeLabel(t), state.people.length, m.poll, m.voice, m.sticker, m.threadCount, m.sheet, m.important, m.announce, m.listenedBy, window.GroupExtras && window.GroupExtras.sig ? window.GroupExtras.sig(m) : '']);
             items.push({ key: `m:${m.id}`, sig, t, id: m.id, html: messageHtml(m, flags) });
             if (receipt && receipt.id === m.id) {
                 items.push({ key: 'receipt', sig: 'r|' + receipt.seen.join(','), html: receiptHtml(receipt) });
@@ -2776,7 +2777,7 @@
         escapeHtml, sameName, myName, isMine, mediaUrl, show, hide, ts,
         clickSuppressed: () => suppressClick,
         revealMessage, hap, flushOutbox, closeLightbox, openLightbox, dmRoomFor, openSheet, isDm: IS_DM, isAiName, avatarHtml,
-        room: () => ROOM
+        room: () => ROOM, roomPeople
     };
 
     window.returnToHub = function () {
