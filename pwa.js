@@ -372,7 +372,21 @@
       registration = reg;
       resyncSubscription();
       changed();
+      // Installed apps (iPhone especially) rarely look for a new version on their own: check each time the app comes back.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
     }).catch(() => {});
+
+    // A new version took over: show it right away if the page just opened, otherwise the next time the app comes back
+    // (so nobody loses what they're typing).
+    const loadedAt = Date.now();
+    let hadController = !!navigator.serviceWorker.controller;
+    let reloadPending = false;
+    const reloadNow = () => { if (!reloadPending) { reloadPending = true; location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) { hadController = true; return; }   // first install, nothing old on screen
+      if (Date.now() - loadedAt < 20000 || document.visibilityState === 'hidden') { reloadNow(); return; }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reloadNow(); });
+    });
   }
 
   // ---------- Haptics everywhere ----------
