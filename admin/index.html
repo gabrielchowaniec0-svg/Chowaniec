@@ -56,6 +56,12 @@
         .status { font-size: calc(13.5px * var(--ts, 1)); line-height: 1.45; color: var(--ch-muted); margin: 6px 0 0; }
         .status.ok { color: #15803d; }
         .status.bad { color: var(--ch-danger, #dc2626); }
+        input.msg[type=date] { width: 100%; min-height: 48px; font: inherit; font-size: calc(16px * var(--ts, 1)); padding: 10px 12px; border-radius: var(--ch-r-sm, 12px); border: 1px solid var(--ch-line-strong); background: var(--input-bg, var(--ch-surface-2)); color: var(--ch-text); }
+        .ti-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .ti-dates > div { min-width: 0; }
+        .ti-check { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 4px; font-size: calc(15px * var(--ts, 1)); line-height: 1.4; }
+        .ti-check input { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+        .ti-hint { margin: 0 0 6px; }
         .help-row { padding: 12px 0; border-top: 1px solid var(--ch-line); }
         .help-row:first-of-type { border-top: 0; }
         .help-row .t { font-weight: 600; font-size: calc(15px * var(--ts, 1)); }
@@ -109,9 +115,14 @@
             <h2 id="h-tripinfo">Trip info card</h2>
             <p class="lead">Shown at the top of the Dominican Republic chat for everyone in it. Phone numbers and links become tappable. Leave a box empty to hide that part.</p>
             <form id="tripinfo-form" novalidate>
+                <div class="ti-dates">
+                    <div><div class="field-label"><label for="ti-start">First day</label></div><input class="msg" type="date" id="ti-start"></div>
+                    <div><div class="field-label"><label for="ti-end">Last day</label></div><input class="msg" type="date" id="ti-end"></div>
+                </div>
+                <label class="ti-check"><input type="checkbox" id="ti-morning" checked> Send everyone the day&rsquo;s plan at 8&nbsp;am (Dominican time), and a reminder the day before the trip</label>
                 <div class="field-label"><label for="ti-flights">Flights</label></div><textarea class="msg" id="ti-flights" data-ti="flights" maxlength="2000"></textarea>
                 <div class="field-label"><label for="ti-hotel">Hotel</label></div><textarea class="msg" id="ti-hotel" data-ti="hotel" maxlength="2000"></textarea>
-                <div class="field-label"><label for="ti-plan">Plan</label></div><textarea class="msg" id="ti-plan" data-ti="plan" maxlength="2000"></textarea>
+                <div class="field-label"><label for="ti-plan">Plan</label></div><p class="lead ti-hint" id="ti-plan-hint">Start each day on a new line with its date or day number, like &ldquo;Dec 27: Beach, dinner at 7&rdquo; or &ldquo;Day 3 &ndash; Saona island&rdquo;. The trip card then shows &ldquo;Today&rdquo; with that day&rsquo;s plan.</p><textarea class="msg" id="ti-plan" data-ti="plan" maxlength="2000" aria-describedby="ti-plan-hint"></textarea>
                 <div class="field-label"><label for="ti-emergency">Emergency numbers</label></div><textarea class="msg" id="ti-emergency" data-ti="emergency" maxlength="2000"></textarea>
                 <div class="field-label"><label for="ti-other">Other</label></div><textarea class="msg" id="ti-other" data-ti="other" maxlength="2000"></textarea>
                 <div class="actions"><button type="submit" class="btn solid" id="btn-tripinfo">Save trip info</button><span class="lead" id="tripinfo-when"></span></div>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#000000"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><script src="/pwa.js" defer></script>
+    <title>Trip photos</title>
+    <link rel="stylesheet" href="/theme.css">
+    <script src="/theme.js"></script><script src="/loader.js"></script>
+    <script src="/passwords.js"></script>
+    <script src="/auth-gate.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap">
+    <link rel="stylesheet" href="album.css">
+</head>
+<body>
+    <header class="al-head">
+        <div class="al-wrap al-head-in">
+            <a id="al-back" class="al-icon" href="/group/?room=vacation" aria-label="Back to the chat">
+                <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <div class="al-title">
+                <h1 id="al-h">Trip photos</h1>
+            </div>
+        </div>
+        <div class="al-wrap al-bar">
+            <p id="al-count" class="al-sub" aria-live="polite"></p>
+            <button type="button" id="al-saveall" class="al-pill" hidden>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span>Save all</span>
+            </button>
+
+        </div>
+    </header>
+
+    <main class="al-wrap" id="al-main">
+        <div id="al-today"></div>
+        <div id="al-days"><p class="al-empty" id="al-loading">Loading photos&hellip;</p></div>
+    </main>
+
+    <div id="al-viewer" class="al-viewer" role="dialog" aria-modal="true" aria-label="Photo viewer" hidden>
+        <div class="al-v-top">
+            <div class="al-v-cap"><b id="al-v-who"></b><span id="al-v-when"></span></div>
+            <button type="button" class="al-v-btn" id="al-v-save" aria-label="Save to your phone">
+                <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="al-v-btn" id="al-v-close" aria-label="Close">
+                <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+            </button>
+        </div>
+        <div class="al-v-stage" id="al-v-stage"></div>
+        <p class="al-v-text" id="al-v-text" data-no-tr></p>
+        <button type="button" class="al-v-nav prev" id="al-v-prev" aria-label="Previous">
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" class="al-v-nav next" id="al-v-next" aria-label="Next">
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="al-v-bottom" id="al-v-show" hidden>
+            <button type="button" class="al-pill dark" id="al-v-pause"><span id="al-v-pause-t">Pause</span></button>
+            <span id="al-v-pos" class="al-v-pos"></span>
+        </div>
+    </div>
+
+    <div id="al-toast" class="al-toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="album.js"></script>
+</body>
+</html>

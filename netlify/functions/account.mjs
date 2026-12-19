@@ -6,7 +6,8 @@
 //   POST { action: 'prompt', id, status: 'done'|'dismissed' }  -> { ok }
 //   POST { action: 'command', id, report }                     -> { ok }   the app ran one of Gabriel's commands
 //   POST { action: 'receipt', id, device }                     -> { ok }   a test notification reached this phone (from sw.js)
-//   GET  ?trip=1                                               -> { info }  the trip info card, for people in the trip chat
+//   GET  ?trip=1                                               -> { info, days, tz }  the trip info card (and each day's plan), for people in the trip chat
+import { tripCard } from '../lib/trip.mjs';
 import { getUser, json } from '../lib/auth.mjs';
 import {
   pausedNames, isPaused, signOutAt, cleanDevice, saveDevice, getPrompts, updatePrompt, getRemote,
@@ -24,7 +25,7 @@ export default async (req) => {
   if (!user || user.name === 'Guest') return json(401, { error: 'Please sign in again.' });
   if (req.method === 'GET' && url.searchParams.get('trip')) {
     if (!canAccessRoom(user.name, VACATION_ROOM)) return json(403, { error: 'You’re not in the trip chat.' });
-    return json(200, { info: await getTripInfo() });
+    return json(200, await tripCard());
   }
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
 

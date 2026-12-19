@@ -16,6 +16,7 @@
     const openPanels = new Set();
     let openTargets = {};
     let tripInfoLoaded = false;
+    let tripDirty = false;      // unsaved changes in the trip form: the 20-second refresh leaves them alone
     let fastUntil = 0;   // refresh every few seconds for a minute after a remote action, to show the result
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -223,12 +224,17 @@
     function renderTripInfo(info) {
         $('tripinfo-card').classList.remove('hidden');
         const form = $('tripinfo-form');
-        if (!tripInfoLoaded || !form.contains(document.activeElement)) {
+        if (!tripInfoLoaded || (!tripDirty && !form.contains(document.activeElement))) {
             form.querySelectorAll('[data-ti]').forEach((t) => { t.value = (info.sections && info.sections[t.dataset.ti]) || ''; });
+            $('ti-start').value = info.start || '';
+            $('ti-end').value = info.end || '';
+            $('ti-morning').checked = info.morning !== false;
             tripInfoLoaded = true;
         }
         $('tripinfo-when').textContent = info.updatedAt ? `Last saved ${ago(info.updatedAt)}` : 'Not saved yet';
     }
+    $('tripinfo-form').addEventListener('input', () => { tripDirty = true; });
+    $('tripinfo-form').addEventListener('change', () => { tripDirty = true; });
     $('tripinfo-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const sections = {};
@@ -236,9 +242,10 @@
         const btn = $('btn-tripinfo');
         btn.disabled = true;
         try {
-            await api('POST', { action: 'trip-info', sections });
+            await api('POST', { action: 'trip-info', sections, start: $('ti-start').value, end: $('ti-end').value, morning: $('ti-morning').checked });
             toast('Trip info saved. Everyone in the trip chat sees it now.');
             tripInfoLoaded = false;
+            tripDirty = false;
             document.activeElement && document.activeElement.blur && document.activeElement.blur();
             await load();
         } catch (err) {

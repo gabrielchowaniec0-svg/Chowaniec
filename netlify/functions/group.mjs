@@ -32,6 +32,10 @@
 //   PUT ?upload=<id>&part=<n>  (raw bytes)   -> { ok }        each part is partBytes long (the last one less)
 //   POST { action: 'video-finish', upload, poster (JPEG data URL), text?, replyTo? } -> { message }
 //   GET ?video=<id>  (Range: bytes=..)       -> 206 video bytes, at most one part per response
+//   GET ?album=1                             -> { items, complete }  every photo and video in this chat, newest first
+//   POST { action: 'announce', text }        -> { message }  (hosts) an announcement everyone ticks off
+//   POST { action: 'ack', id }               -> { message }  "Got it"
+//   POST { action: 'remind', id }            -> { message, reminded }  (the sender or a host) nudges whoever hasn't
 // Every message GET also returns { presence, pinned } and marks the caller online.
 import { getActiveUser, pausedReply, json } from '../lib/auth.mjs';
 import {
@@ -39,7 +43,7 @@ import {
   toggleReaction, touchPresence, setTyping, clearTyping, setRead, listPresence,
   getPinned, pinMessage, unpin, saveAudio, MAX_VOICE_SECONDS, buildPoll, votePoll, closePoll,
   scheduleMessage, listScheduled, cancelScheduled, nextScheduledAt, deliverDue,
-  STICKERS, stickerById, threadRoot, listThread, searchMessages, getStarRefs, toggleStar, markListened, saveImage
+  STICKERS, stickerById, threadRoot, listThread, searchMessages, getStarRefs, toggleStar, markListened, saveImage, listMedia, updateMessage
 } from '../lib/group-store.mjs';
 import { publishMessage } from '../lib/group-post.mjs';
 import { wantsGameNight, planFromChat } from '../lib/game-night.mjs';
@@ -50,9 +54,23 @@ import { listDms, dmInfo } from '../lib/dm.mjs';
 import { getMutes, setMute } from '../lib/user-settings.mjs';
 import { isDmId, isRoomId } from '../lib/rooms.mjs';
 import { createEvent, describeWhen } from '../lib/calendar-store.mjs';
-import { resolveRoom, roomsFor, canAccessRoom } from '../lib/rooms.mjs';
+import { resolveRoom, roomsFor, canAccessRoom, roomMembers } from '../lib/rooms.mjs';
+import { sendPush } from '../lib/push.mjs';
+import { getRemote } from '../lib/accounts.mjs';
+import { isHiddenName } from '../lib/auth.mjs';
 import { searchGifs, gifById } from '../lib/gifs.mjs';
 import { videoLimits, startUpload, putPart, finishUpload, videoMeta, videoRange } from '../lib/video-store.mjs';
+
+// Announcement notifications, in each person's app language.
+async function pushAnnouncement(names, make, data) {
+  const langs = await Promise.all(names.map(async (n) => { const r = await getRemote(n).catch(() => ({})); return r.language && r.language.value === 'pl' ? 'pl' : 'en'; }));
+  let sent = 0;
+  for (const lang of ['en', 'pl']) {
+    const group = names.filter((n, i) => langs[i] === lang);
+    if (group.length) sent += await sendPush(group, { ...data, title: make(lang) }, { kind: 'important' });
+  }
+  return sent;
+}
 
 const EMOJI = ['❤️', '👍', '😂', '😮', '😢', '🎉'];
 
@@ -119,6 +137,7 @@ export default async (req, context) => {
         return new Response(part.body, { status: part.status, headers: part.headers });
       }
       if (url.searchParams.get('stickers')) return json(200, { stickers: STICKERS });
+      if (url.searchParams.get('album')) return json(200, await listMedia(room));
       if (url.searchParams.get('dminfo')) return json(200, { dm: dmInfo(user, room) });
       const threadId = url.searchParams.get('thread');
       if (threadId) {
@@ -211,6 +230,38 @@ export default async (req, context) => {
       });
       context.waitUntil(publishMessage(message));
       return json(200, { message });
+    }
+    if (body.action === 'announce') {
+      if (!user.host) return json(403, { error: 'Only Victoria, Gabriel or Nicole can post an announcement.' });
+      const text = String(body.text || '').trim();
+      if (!text) return json(400, { error: 'Write the announcement first.' });
+      const message = await postMessage({ author: user.name, room, text, important: true, announce: { acks: {} } });
+      const to = roomMembers(room).filter((n) => n !== user.name);
+      context.waitUntil(pushAnnouncement(to, (lang) => (lang === 'pl' ? `Ogłoszenie: ${user.name}` : `Announcement from ${user.name}`), {
+        body: text.slice(0, 180), url: `/group/?room=${room}&msg=${message.id}`, tag: `announce-${message.id}`, requireInteraction: true, from: user.name
+      }).catch((e) => console.error('Announcement push failed:', e.message)));
+      return json(200, { message });
+    }
+    if (body.action === 'ack') {
+      const message = await updateMessage(String(body.id || ''), room, (m) => {
+        if (!m.announce || m.user === user.name || m.announce.acks[user.name]) return false;
+        m.announce.acks[user.name] = Date.now();
+      });
+      if (!message || !message.announce) return json(404, { error: 'Announcement not found.' });
+      return json(200, { message });
+    }
+    if (body.action === 'remind') {
+      const found = await getMessage(String(body.id || ''), room);
+      if (!found || !found.message.announce) return json(404, { error: 'Announcement not found.' });
+      const a = found.message;
+      if (a.user !== user.name && !user.host) return json(403, { error: 'Only the sender can send a reminder.' });
+      if (a.announce.remindedAt && Date.now() - a.announce.remindedAt < 60000) return json(429, { error: 'A reminder just went out. Give it a minute.' });
+      const waiting = roomMembers(room).filter((n) => n !== a.user && !a.announce.acks[n] && !isHiddenName(n));
+      const message = await updateMessage(a.id, room, (m) => { m.announce.remindedAt = Date.now(); });
+      const reminded = waiting.length ? await pushAnnouncement(waiting, (lang) => (lang === 'pl' ? `Przypomnienie: ${user.name}` : `Reminder from ${user.name}`), {
+        body: a.text.slice(0, 180), url: `/group/?room=${room}&msg=${a.id}`, tag: `announce-${a.id}`, requireInteraction: true, from: user.name
+      }) : 0;
+      return json(200, { message: message || a, reminded, waiting });
     }
     if (body.action === 'vote') {
       const message = await votePoll(String(body.id || ''), user.name, String(body.option || ''), room);
