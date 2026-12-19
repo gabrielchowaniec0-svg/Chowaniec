@@ -153,3 +153,94 @@ export async function setRemoteTextSize(name, value) {
   await store().setJSON(`remote/${enc(name)}`, remote);
   return remote;
 }
+export async function setRemoteLanguage(name, value) {
+  const remote = await getRemote(name);
+  remote.language = { value, v: Date.now() };
+  await store().setJSON(`remote/${enc(name)}`, remote);
+  return remote;
+}
+
+// ---------- one-off commands Gabriel sends to someone's app ----------
+// [{ id, type: 'fix'|'open', url?, label?, createdAt, status: 'pending'|'done', doneAt?, report? }]
+// The app runs a pending command at its next check-in (within a minute if it's open) and reports back.
+export const COMMAND_TYPES = ['fix', 'open'];
+export const OPEN_TARGETS = {
+  trip: { url: '/group/?room=vacation', label: 'Trip chat' },
+  messages: { url: '/messages/', label: 'Messages' },
+  settings: { url: '/settings/', label: 'Settings' },
+  notifications: { url: '/settings/notifications/', label: 'Notification settings' },
+  install: { url: '/get-the-app/', label: 'Install the app' }
+};
+const COMMAND_TTL = 2 * 24 * 60 * 60 * 1000;
+export async function getCommands(name) {
+  return (await store().get(`commands/${enc(name)}`, { type: 'json' })) || [];
+}
+export async function pendingCommands(name) {
+  return (await getCommands(name)).filter((c) => c.status === 'pending' && Date.now() - c.createdAt < COMMAND_TTL);
+}
+export async function addCommand(name, { type, target }) {
+  const list = (await getCommands(name)).filter((c) => !(c.status === 'pending' && c.type === type));
+  const cmd = { id: crypto.randomUUID().slice(0, 12), type, createdAt: Date.now(), status: 'pending' };
+  if (type === 'open') Object.assign(cmd, { target, url: OPEN_TARGETS[target].url, label: OPEN_TARGETS[target].label });
+  list.push(cmd);
+  await store().setJSON(`commands/${enc(name)}`, list.slice(-12));
+  return cmd;
+}
+export async function finishCommand(name, id, report) {
+  const list = await getCommands(name);
+  const c = list.find((x) => x.id === id);
+  if (!c) return null;
+  c.status = 'done';
+  c.doneAt = Date.now();
+  if (report && typeof report === 'object') {
+    c.report = {
+      device: str(report.device, 60),
+      version: str(report.version, 20),
+      notifications: str(report.notifications, 20),
+      push: str(report.push, 20),
+      cleared: Math.max(0, Math.min(999, Number(report.cleared) || 0))
+    };
+  }
+  await store().setJSON(`commands/${enc(name)}`, list);
+  return c;
+}
+
+// ---------- test notifications ----------
+// { id, sentAt, devices, receivedAt?, device? }: the phone's service worker reports back when it shows the test.
+export async function getPushTest(name) {
+  return (await store().get(`push-test/${enc(name)}`, { type: 'json' })) || null;
+}
+export async function startPushTest(name, devices) {
+  const test = { id: crypto.randomUUID().slice(0, 12), sentAt: Date.now(), devices };
+  await store().setJSON(`push-test/${enc(name)}`, test);
+  return test;
+}
+export async function savePushTest(name, test) {
+  // Keep a receipt that already arrived (a fast phone can answer before we finish counting devices).
+  const prev = await getPushTest(name);
+  const merged = prev && prev.id === test.id ? { ...test, receivedAt: prev.receivedAt, device: prev.device } : test;
+  await store().setJSON(`push-test/${enc(name)}`, merged);
+  return merged;
+}
+export async function pushTestReceived(name, id, device) {
+  const test = await getPushTest(name);
+  if (!test || test.id !== id || test.receivedAt) return false;
+  test.receivedAt = Date.now();
+  test.device = str(device, 60);
+  await store().setJSON(`push-test/${enc(name)}`, test);
+  return true;
+}
+
+// ---------- trip info card ----------
+// { sections: { flights, hotel, plan, emergency, other }, updatedAt }  shown at the top of the trip chat.
+export const TRIP_SECTIONS = ['flights', 'hotel', 'plan', 'emergency', 'other'];
+export async function getTripInfo() {
+  return (await store().get('trip-info', { type: 'json' })) || { sections: {}, updatedAt: 0 };
+}
+export async function saveTripInfo(sections) {
+  const clean = {};
+  for (const k of TRIP_SECTIONS) clean[k] = str(sections && sections[k], 2000).trim();
+  const info = { sections: clean, updatedAt: Date.now() };
+  await store().setJSON('trip-info', info);
+  return info;
+}

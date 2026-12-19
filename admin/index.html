@@ -53,6 +53,12 @@
         .empty { color: var(--ch-muted); font-size: calc(14px * var(--ts, 1)); padding: 8px 0; }
         .sub-h { font: 600 calc(12px * var(--ts, 1))/1.2 var(--ch-font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ch-muted); margin: 18px 0 4px; }
         .ctl { display: grid; gap: 8px; margin-top: 8px; }
+        .status { font-size: calc(13.5px * var(--ts, 1)); line-height: 1.45; color: var(--ch-muted); margin: 6px 0 0; }
+        .status.ok { color: #15803d; }
+        .status.bad { color: var(--ch-danger, #dc2626); }
+        .help-row { padding: 12px 0; border-top: 1px solid var(--ch-line); }
+        .help-row:first-of-type { border-top: 0; }
+        .help-row .t { font-weight: 600; font-size: calc(15px * var(--ts, 1)); }
     </style>
 </head>
 <body>
@@ -98,6 +104,19 @@
         </section>
 
         <div id="people"></div>
+
+        <section class="card hidden" id="tripinfo-card" aria-labelledby="h-tripinfo">
+            <h2 id="h-tripinfo">Trip info card</h2>
+            <p class="lead">Shown at the top of the Dominican Republic chat for everyone in it. Phone numbers and links become tappable. Leave a box empty to hide that part.</p>
+            <form id="tripinfo-form" novalidate>
+                <div class="field-label"><label for="ti-flights">Flights</label></div><textarea class="msg" id="ti-flights" data-ti="flights" maxlength="2000"></textarea>
+                <div class="field-label"><label for="ti-hotel">Hotel</label></div><textarea class="msg" id="ti-hotel" data-ti="hotel" maxlength="2000"></textarea>
+                <div class="field-label"><label for="ti-plan">Plan</label></div><textarea class="msg" id="ti-plan" data-ti="plan" maxlength="2000"></textarea>
+                <div class="field-label"><label for="ti-emergency">Emergency numbers</label></div><textarea class="msg" id="ti-emergency" data-ti="emergency" maxlength="2000"></textarea>
+                <div class="field-label"><label for="ti-other">Other</label></div><textarea class="msg" id="ti-other" data-ti="other" maxlength="2000"></textarea>
+                <div class="actions"><button type="submit" class="btn solid" id="btn-tripinfo">Save trip info</button><span class="lead" id="tripinfo-when"></span></div>
+            </form>
+        </section>
     </main>
 </div>
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>

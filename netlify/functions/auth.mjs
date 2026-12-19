@@ -19,7 +19,7 @@ import {
   markOffered, endSessions, endSession, lockedFor, noteFailure, clearFailures, getPasskeys, savePasskeys,
   saveChallenge, takeChallenge, hasCustomPasscode
 } from '../lib/credentials.mjs';
-import { isPaused } from '../lib/accounts.mjs';
+import { isPaused, getRemote } from '../lib/accounts.mjs';
 
 const RP_NAME = 'Chowaniec';
 function rp(req) {
@@ -33,8 +33,9 @@ const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const fromB64u = (s) => new Uint8Array(Buffer.from(s, 'base64url'));
 
 async function signedInReply(name, key, extra) {
-  const state = await getState();
-  return json(200, { key, user: accountInfo(name), firstTime: !state.offered[name], custom: hasCustomPasscode(state, name), ...extra });
+  const [state, remote] = await Promise.all([getState(), getRemote(name)]);
+  const lang = remote.language && remote.language.value;
+  return json(200, { key, user: { ...accountInfo(name), ...(lang ? { lang } : {}) }, firstTime: !state.offered[name], custom: hasCustomPasscode(state, name), ...extra });
 }
 
 export default async (req) => {

@@ -4,7 +4,7 @@
 //   Chat photos  (/.netlify/functions/group?media=…, immutable)   cache first, capped
 //   Other API calls are never cached here (the pages keep their own offline copies of chats and notes).
 // Bumping VERSION throws the old caches away and re-downloads the shell, so every deploy busts stale scripts.
-const VERSION = 'v27';
+const VERSION = 'v30';
 const SHELL_CACHE = `chowaniec-shell-${VERSION}`;
 const RUNTIME_CACHE = `chowaniec-rt-${VERSION}`;
 const MEDIA_CACHE = `chowaniec-media-${VERSION}`;
@@ -20,7 +20,7 @@ const STUDIO = ['/studio/studio.css', '/studio/studio.js', '/studio/store.js', '
   '/studio/vendor/mp4-muxer.js', '/studio/vendor/webm-muxer.js', '/studio/vendor/mp4box.all.min.js'];
 // Shared scripts that pages add at run time (pwa.js loadExtras and friends), so they aren't in any page's HTML.
 const SHARED = ['/theme.js', '/theme.css', '/theme-fx.js', '/onboarding.js', '/feedback.js', '/polish.js', '/quickjump.js', '/robot-float.js', '/robot.js', '/robot.css',
-  '/haptics.js', '/tailwind.css', '/passkey.js', '/pwa.js', '/calls.js', '/appnav.js', '/account-sync.js', '/app-icons.js', '/voice.js', '/design.css', '/passwords.js', '/auth-gate.js', '/directory.js', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
+  '/haptics.js', '/tailwind.css', '/passkey.js', '/pwa.js', '/calls.js', '/appnav.js', '/account-sync.js', '/i18n.js', '/app-icons.js', '/voice.js', '/design.css', '/passwords.js', '/auth-gate.js', '/directory.js', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 const sameOrigin = (url) => url.origin === self.location.origin;
 SHARED.push('/loader.js'); // page loading cover (kept on its own line)
@@ -211,6 +211,16 @@ self.addEventListener('message', (event) => {
   if (data.type === 'skip-waiting') self.skipWaiting();
 });
 
+function deviceLabel() {
+  const ua = (self.navigator && self.navigator.userAgent) || '';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  if (/Android/.test(ua)) return 'Android phone';
+  if (/Mac/.test(ua)) return 'Mac';
+  if (/Windows/.test(ua)) return 'Windows computer';
+  return 'Computer';
+}
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -219,6 +229,10 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' };
   }
   const badge = typeof data.badge === 'number' ? setBadge(data.badge) : Promise.resolve();
+  // Gabriel's test notification: tell him it reached this phone.
+  const receipt = data.receipt
+    ? fetch('/.netlify/functions/account', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'receipt', id: String(data.receipt), device: deviceLabel() }) }).catch(() => {})
+    : Promise.resolve();
   const title = data.title || 'Chowaniec';
   if (data.call && data.call.id) {
     // An incoming call: stays on screen until answered or dismissed, with a long buzz on phones that allow it.
@@ -235,7 +249,7 @@ self.addEventListener('push', (event) => {
     })]));
     return;
   }
-  event.waitUntil(Promise.all([badge, self.registration.showNotification(title, {
+  event.waitUntil(Promise.all([badge, receipt, self.registration.showNotification(title, {
     body: data.body || '',
     icon: '/icons/icon-192.png',
     badge: '/icons/badge-96.png',

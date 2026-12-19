@@ -4,6 +4,8 @@
 //   - applies the text size Gabriel picked
 //   - a trip account Gabriel switched off sees a friendly "switched off for now" screen
 //   - "sign out everywhere" signs this phone out
+//   - Gabriel's one-off commands: "fix my app" (fresh copy of everything) and "open this screen"
+//   - the app's language (Polish for the trip accounts)
 (function () {
   'use strict';
   if (location.protocol === 'file:' || /^\/signin(\/|$)/.test(location.pathname)) return;
@@ -98,6 +100,11 @@
 #ch-acct .sizes button{min-height:84px;border-radius:20px;background:var(--ch-surface-2,#f1f1f3);color:var(--ch-text,#111);border:2px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:15px;font-weight:500}
 #ch-acct .sizes button b{font-family:var(--ch-font-display,Georgia,serif);font-weight:600}
 #ch-acct .sizes button[aria-pressed=true]{border-color:var(--ch-accent,#111)}
+#ch-acct-note{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);z-index:10040;display:flex;align-items:center;gap:10px;
+  background:var(--ch-accent,#111);color:var(--ch-accent-ink,#fff);border-radius:999px;padding:10px 18px 10px 10px;box-shadow:0 10px 30px rgba(0,0,0,.25);
+  font:600 calc(16px * var(--ts,1))/1.2 var(--ch-font-ui,system-ui);animation:chAcctUp .35s ease;transition:opacity .35s,transform .35s;max-width:calc(100vw - 32px)}
+#ch-acct-note i{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.2);display:inline-flex;align-items:center;justify-content:center;font-style:normal;flex:none}
+#ch-acct-note.out{opacity:0;transform:translate(-50%,-10px)}
 @keyframes chAcctFade{from{opacity:0}}
 @keyframes chAcctUp{from{transform:translateY(40px);opacity:0}}`;
     document.head.appendChild(s);
@@ -110,6 +117,7 @@
     textsize: '<path d="M4 7V5h10v2M9 5v14M7 19h4M14 13v-2h7v2M17.5 11v8M16 19h3"/>',
     message: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.4A8 8 0 1 1 21 12Z"/>',
     pause: '<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+    refresh: '<path d="M21 12a9 9 0 0 0-15-6.7L3 8M3 3v5h5M3 12a9 9 0 0 0 15 6.7l3-2.7M21 21v-5h-5"/>',
     share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/>',
     plusbox: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
     dots: '<circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/>'
@@ -270,6 +278,57 @@
     showing = null;
   }
 
+  // ---------- Gabriel's commands ----------
+  const ranCommands = new Set();
+  async function shellVersion() {
+    try {
+      const keys = await caches.keys();
+      const k = keys.find((x) => /^chowaniec-shell-/.test(x));
+      return k ? k.replace('chowaniec-shell-', '') : '';
+    } catch (e) { return ''; }
+  }
+  function deviceName(d) {
+    const p = { ios: 'iPhone', android: 'Android', desktop: 'Computer' }[d.platform] || 'Phone';
+    return p + ' \u00b7 ' + d.browser + (d.standalone ? ' (app)' : '');
+  }
+  async function runCommand(c) {
+    if (ranCommands.has(c.id)) return;
+    ranCommands.add(c.id);
+    const d = await describe();
+    if (c.type === 'open') {
+      try { await post({ action: 'command', id: c.id, report: { device: deviceName(d), version: await shellVersion(), notifications: d.notifications, push: d.push } }); } catch (e) { /* it runs again next time */ ranCommands.delete(c.id); return; }
+      try { sessionStorage.setItem('chowaniec_opened_by', 'Gabriel'); } catch (e) { /* ignore */ }
+      const here = location.pathname + location.search;
+      if (here === c.url) openedNote(); else location.href = c.url;
+      return;
+    }
+    if (c.type === 'fix') {
+      open(`<div class="ic">${svg(ICON.refresh, 32)}</div><h2>Updating your app\u2026</h2><p>Gabriel refreshed your app</p>`, true);
+      const version = await shellVersion();
+      let cleared = 0;
+      try { for (const k of await caches.keys()) { await caches.delete(k); cleared += 1; } } catch (e) { /* no caches */ }
+      try {
+        // Saved copies of pages and chats (never unsent messages: those stay in the outbox).
+        Object.keys(localStorage).filter((k) => /^chowaniec_(chatcache_|home_v1|dmcache|msgs_cache)/.test(k)).forEach((k) => { localStorage.removeItem(k); cleared += 1; });
+      } catch (e) { /* storage blocked */ }
+      try { if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) { /* ignore */ }
+      try { await post({ action: 'command', id: c.id, report: { device: deviceName(d), version, notifications: d.notifications, push: d.push, cleared } }); } catch (e) { /* reported as not done; it runs again */ }
+      setTimeout(() => location.reload(), 900);
+    }
+  }
+  function openedNote() {
+    let who = '';
+    try { who = sessionStorage.getItem('chowaniec_opened_by') || ''; sessionStorage.removeItem('chowaniec_opened_by'); } catch (e) { /* ignore */ }
+    if (!who) return;
+    css();
+    const el = document.createElement('div');
+    el.id = 'ch-acct-note';
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<i>G</i><span>Gabriel opened this for you</span>`;
+    document.body.appendChild(el);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 4500);
+  }
+
   function setTextSize(size) {
     ls.set('chowaniec_textsize', size);
     if (window.ChowaniecTextSize) window.ChowaniecTextSize.apply();
@@ -303,6 +362,12 @@
         ls.set('chowaniec_textsize_v', String(ts.v));
         setTextSize(ts.value);
       }
+      const lang = data.remote && data.remote.language;
+      if (user.limited && lang && lang.v > (Number(ls.get('chowaniec_lang_v')) || 0)) {
+        ls.set('chowaniec_lang_v', String(lang.v));
+        if ((ls.get('chowaniec_lang') || 'en') !== lang.value) { ls.set('chowaniec_lang', lang.value); location.reload(); return; }
+      }
+      for (const c of data.commands || []) await runCommand(c);
       for (const p of data.prompts || []) {
         if (seen.has(p.id) || Date.now() < (Number(ls.get(snoozeKey(p))) || 0)) continue;
         seen.add(p.id);
@@ -317,6 +382,7 @@
   }
 
   window.ChowaniecAccount = { checkin: () => checkin(true) };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openedNote); else openedNote();
   const start = () => setTimeout(() => checkin(true), 900);
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
   setInterval(() => checkin(false), 60 * 1000);

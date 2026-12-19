@@ -18,6 +18,12 @@
 // }
 // Also: sets <html data-nav="on|off"> early so the app navigation (/appnav.js) has room before the first paint,
 // and marks cross-document page transitions with a 'back' / 'forward' type.
+
+
+// Polish for the trip accounts (see /i18n.js): load it before the page draws, so nothing flashes in English.
+try {
+  if (localStorage.getItem('chowaniec_lang') === 'pl' && !window.ChowaniecI18n) document.write('<script src="/i18n.js"><\/script>');
+} catch (e) { /* storage blocked */ }
 // Event 'chowaniec-theme-change' on window: detail = { look, season (real season), decor (decoration kind or ''), dark, id }
 (function () {
   'use strict';
