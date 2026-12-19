@@ -5,7 +5,7 @@ import { getUser, json } from '../lib/auth.mjs';
 import { peek, mutate, view } from '../lib/restaurant-store.mjs';
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   try {
     const now = Date.now();

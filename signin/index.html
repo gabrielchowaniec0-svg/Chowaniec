@@ -13,6 +13,7 @@
     <script src="/theme.js"></script>
     <script src="/passwords.js"></script>
     <script src="/pwa.js" defer></script>
+    <script src="/passkey.js" defer></script>
     <style>
         body { min-height: 100vh; min-height: 100dvh; background: var(--page-bg, var(--ch-bg)); color: var(--ch-text); }
         .si { width: 100%; max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 32px) 16px calc(env(safe-area-inset-bottom, 0px) + 40px); }
@@ -54,6 +55,20 @@
         .si-size:focus-visible { outline: none; box-shadow: var(--ch-focus); }
         .si-sample { margin-top: 14px; padding: 14px 16px; border-radius: 18px 18px 18px 6px; background: var(--ch-surface-2); font-size: calc(16px * var(--ts, 1)); line-height: 1.4; }
         .si-sample small { display: block; color: var(--ch-muted); font-size: calc(13px * var(--ts, 1)); margin-bottom: 4px; font-weight: 600; }
+        .si-bio { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 60px; margin-bottom: 6px; font-size: calc(18px * var(--ts, 1)); }
+        .si-bio svg { width: 26px; height: 26px; }
+        .si-or { display: flex; align-items: center; gap: 12px; color: var(--ch-muted); font-size: calc(14px * var(--ts, 1)); margin: 16px 0 12px; }
+        .si-or::before, .si-or::after { content: ''; flex: 1; height: 1px; background: var(--ch-line); }
+        .si-opt { padding: 18px 16px; border-radius: 20px; background: var(--ch-surface-2); margin-top: 14px; }
+        .si-opt h2 { display: flex; align-items: center; gap: 10px; font: 600 calc(18px * var(--ts, 1))/1.25 var(--ch-font-ui); margin: 0 0 6px; }
+        .si-opt h2 svg { width: 24px; height: 24px; flex: none; color: var(--ch-accent-text, var(--ch-accent)); }
+        .si-opt p { color: var(--ch-muted); font-size: calc(15px * var(--ts, 1)); line-height: 1.45; margin: 0 0 12px; }
+        .si-opt .ch-input { min-height: 52px; font-size: calc(18px * var(--ts, 1)); margin-bottom: 8px; width: 100%; }
+        .si-opt .ch-btn { min-height: 52px; font-size: calc(17px * var(--ts, 1)); }
+        [hidden] { display: none !important; }
+        .si-bio { white-space: normal; height: auto; }
+        .si-done { display: flex; align-items: center; gap: 8px; color: #15803d; font-weight: 600; font-size: calc(16px * var(--ts, 1)); }
+        .si-done svg { width: 22px; height: 22px; }
         .shake { animation: si-shake .35s ease-in-out; }
         @keyframes si-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
         @keyframes si-in { from { opacity: 0; transform: translateY(12px); } }
@@ -79,6 +94,11 @@
             <span class="ch-avatar" id="code-avatar" aria-hidden="true"></span>
             <h1 id="code-title"></h1>
         </div>
+        <div id="bio-wrap" hidden>
+            <button type="button" class="ch-btn ch-btn--primary ch-btn--block si-bio" id="btn-bio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16s1 1 3 1 3-1 3-1"/></svg><span id="bio-label">Sign in with Face ID</span></button>
+            <p class="si-error" id="bio-error" role="alert" hidden></p>
+            <div class="si-or">or type your passcode</div>
+        </div>
         <form id="code-form" novalidate>
             <input type="text" id="code-user" name="username" autocomplete="username" hidden>
             <label class="ch-label" for="code-input">Passcode</label>
@@ -91,6 +111,38 @@
             <button type="submit" class="ch-btn ch-btn--primary ch-btn--block si-submit" id="btn-signin">Sign in</button>
         </form>
         <button type="button" class="si-link" id="btn-back"></button>
+    </section>
+
+    <section class="si-step si-card" id="step-secure" aria-labelledby="secure-title" hidden>
+        <div class="si-who">
+            <span class="ch-avatar" id="secure-avatar" aria-hidden="true"></span>
+            <h1 id="secure-title">Make it yours</h1>
+        </div>
+        <p class="si-lead" style="margin-bottom:6px">Two quick things to keep your account safe. You can skip them and do them later in Settings.</p>
+        <div class="si-opt" id="opt-code" hidden>
+            <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Choose your own passcode</h2>
+            <div id="opt-code-form">
+                <p>Something you’ll remember. At least 4 letters or numbers.</p>
+                <label class="ch-label" for="new-code">New passcode</label>
+                <input class="ch-input" type="password" id="new-code" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+                <label class="ch-label" for="new-code2">Type it again</label>
+                <input class="ch-input" type="password" id="new-code2" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+                <label class="si-help" style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><input type="checkbox" id="new-show" style="width:20px;height:20px"> Show what I typed</label>
+                <p class="si-error" id="new-error" role="alert" hidden></p>
+                <button type="button" class="ch-btn ch-btn--primary ch-btn--block" id="btn-new-code">Save my passcode</button>
+            </div>
+            <p class="si-done" id="opt-code-done" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Saved. Use your new passcode from now on.</p>
+        </div>
+        <div class="si-opt" id="opt-bio" hidden>
+            <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16s1 1 3 1 3-1 3-1"/></svg><span id="opt-bio-title">Use Face ID</span></h2>
+            <div id="opt-bio-form">
+                <p id="opt-bio-text">Sign in with a glance instead of typing your passcode.</p>
+                <p class="si-error" id="bio-set-error" role="alert" hidden></p>
+                <button type="button" class="ch-btn ch-btn--primary ch-btn--block" id="btn-bio-set">Turn on Face ID</button>
+            </div>
+            <p class="si-done" id="opt-bio-done" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="opt-bio-done-t">Done</span></p>
+        </div>
+        <button type="button" class="ch-btn ch-btn--secondary ch-btn--block si-submit" id="btn-secure-done">Not now</button>
     </section>
 
     <section class="si-step si-card" id="step-size" aria-labelledby="size-title" hidden>
@@ -140,7 +192,7 @@
     var chosen = null;
 
     function show(step) {
-        ['step-who', 'step-code', 'step-size'].forEach(function (id) { $(id).hidden = id !== step; });
+        ['step-who', 'step-code', 'step-secure', 'step-size'].forEach(function (id) { $(id).hidden = id !== step; });
         window.scrollTo(0, 0);
     }
 
@@ -193,6 +245,7 @@
         $('code-help').textContent = guest ? 'Type the guest passcode the family gave you.' : 'The family heads (Gabriel, Victoria or Nicole) can tell you your passcode.';
         $('btn-back').textContent = guest ? 'Choose your name instead' : 'Not ' + acc.name + '? Choose your name';
         show('step-code');
+        offerBioSignIn(acc);
         setTimeout(function () { $('code-input').focus(); }, 60);
     }
     $('btn-back').addEventListener('click', function () { show('step-who'); });
@@ -219,6 +272,7 @@
     }
 
     var busy = false;
+    var typedPasscode = '';
     $('code-form').addEventListener('submit', async function (e) {
         e.preventDefault();
         if (busy || !chosen) return;
@@ -227,31 +281,139 @@
         busy = true;
         $('btn-signin').disabled = true;
         try {
-            // Phones like to add a capital letter or a space: try exactly what was typed, then a tidied-up version.
-            var user = await window.checkChowaniecPasscode(raw);
-            if (!user || user.name !== chosen.name) {
-                var tidy = raw.trim().toLowerCase();
-                if (tidy !== raw) {
-                    var again = await window.checkChowaniecPasscode(tidy);
-                    if (again && again.name === chosen.name) user = again;
-                }
-            }
-            if (!user) { fail('That passcode didn\u2019t work. Check it and try again.'); return; }
-            if (user.name !== chosen.name) { fail(chosen.name === 'Guest' ? 'That isn\u2019t the guest passcode.' : 'That isn\u2019t ' + chosen.name + '\u2019s passcode. Check it and try again.'); return; }
-            if (user.limited && (await pausedList()).indexOf(user.name) !== -1) { fail(user.name + '\u2019s account is switched off for now. Gabriel will switch it on soon.'); return; }
-            window.setChowaniecSession(user);
-            if (window.ChowaniecHaptics) window.ChowaniecHaptics.tap('success');
-            // First sign-in on this phone: ask about text size once.
-            var asked = null;
-            try { asked = localStorage.getItem('chowaniec_textsize'); } catch (err) { asked = 'normal'; }
-            if (asked) { location.replace(nextUrl(user)); return; }
-            chosen = user;
-            paintSizes('normal');
-            show('step-size');
+            // The server forgives stray capitals and spaces from phone keyboards.
+            var user = await window.checkChowaniecPasscode(raw, chosen.name === 'Guest' ? 'Guest' : chosen.name);
+            if (user && user.error) { fail(user.error); return; }
+            if (!user || user.name !== chosen.name) { fail(chosen.name === 'Guest' ? 'That isn\u2019t the guest passcode.' : 'That passcode didn\u2019t work. Check it and try again.'); return; }
+            typedPasscode = raw;
+            signedIn(user);
         } finally {
             busy = false;
             $('btn-signin').disabled = false;
         }
+    });
+
+    // ---------- Face ID / fingerprint ----------
+    var PK = function () { return window.ChowaniecPasskey; };
+    function bioLabel() { return PK() ? PK().label() : 'Face ID'; }
+    async function offerBioSignIn(acc) {
+        $('bio-wrap').hidden = true;
+        $('bio-error').hidden = true;
+        if (!PK() || acc.name === 'Guest') return;
+        var ok = await PK().available();
+        if (!ok || chosen !== acc) return;
+        if (!(await PK().hasPasskey(acc.name)) || chosen !== acc) return;
+        $('bio-label').textContent = bioLabel().length > 12 ? 'Use ' + bioLabel() : 'Sign in with ' + bioLabel();
+        $('bio-wrap').hidden = false;
+    }
+    $('btn-bio').addEventListener('click', async function () {
+        if (!chosen || busy) return;
+        busy = true;
+        this.disabled = true;
+        try {
+            var user = await PK().signIn(chosen.name);
+            if (!user) return;   // they cancelled
+            if (user.error) { $('bio-error').textContent = user.error; $('bio-error').hidden = false; return; }
+            typedPasscode = '';
+            signedIn(user);
+        } finally {
+            busy = false;
+            this.disabled = false;
+        }
+    });
+
+    // ---------- after signing in ----------
+    function finish(user) {
+        // First sign-in on this phone: ask about text size once.
+        var asked = null;
+        try { asked = localStorage.getItem('chowaniec_textsize'); } catch (err) { asked = 'normal'; }
+        if (asked) { location.replace(nextUrl(user)); return; }
+        chosen = user;
+        paintSizes('normal');
+        show('step-size');
+    }
+    var deviceAskedKey = function (u) { return 'chowaniec_secure_asked:' + u.name; };
+    async function signedIn(user) {
+        window.setChowaniecSession(user);
+        if (window.ChowaniecHaptics) window.ChowaniecHaptics.tap('success');
+        chosen = user;
+        if (user.name === 'Guest') { finish(user); return; }
+        // "Make it yours": the first time someone signs in, and on each new phone that can use Face ID / fingerprint.
+        var askedHere = false;
+        try { askedHere = !!localStorage.getItem(deviceAskedKey(user)); } catch (e) { askedHere = true; }
+        var bio = !!(PK() && await PK().available());
+        var showCode = !user.custom && !!typedPasscode;
+        var showBio = bio;
+        if (!user.firstTime && askedHere) { finish(user); return; }
+        if (!user.firstTime) showCode = false;   // they've already been offered a new passcode once
+        if (!showCode && !showBio) { finish(user); return; }
+        avatar($('secure-avatar'), user.name);
+        $('secure-title').textContent = user.firstTime ? 'Welcome, ' + user.name + '!' : 'Make it yours';
+        $('opt-code').hidden = !showCode;
+        $('opt-bio').hidden = !showBio;
+        var L = bioLabel();
+        $('opt-bio-title').textContent = 'Use ' + L;
+        $('opt-bio-text').textContent = L === 'fingerprint' ? 'Sign in with your fingerprint instead of typing your passcode.' : 'Sign in with ' + L + ' instead of typing your passcode.';
+        $('btn-bio-set').textContent = 'Turn on ' + L;
+        show('step-secure');
+    }
+    var secureDone = { code: false, bio: false };
+    function updateSecureButton() {
+        var any = secureDone.code || secureDone.bio;
+        $('btn-secure-done').textContent = any ? 'Continue' : 'Not now';
+        $('btn-secure-done').className = 'ch-btn ch-btn--block si-submit ' + (any ? 'ch-btn--primary' : 'ch-btn--secondary');
+    }
+    $('new-show').addEventListener('change', function () {
+        $('new-code').type = $('new-code2').type = this.checked ? 'text' : 'password';
+    });
+    $('btn-new-code').addEventListener('click', async function () {
+        var a = $('new-code').value, b = $('new-code2').value, err = $('new-error');
+        err.hidden = true;
+        var say = function (t) { err.textContent = t; err.hidden = false; };
+        if (a.trim().length < 4) return say('Use at least 4 letters or numbers.');
+        if (a !== b) return say('The two passcodes don\u2019t match. Type them again.');
+        var u = window.getChowaniecUser();
+        this.disabled = true;
+        try {
+            var res = await fetch('/.netlify/functions/auth', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Chowaniec-Key': u.key }, body: JSON.stringify({ action: 'change', current: typedPasscode, next: a }) });
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok || !data.key) return say(data.error || 'That didn\u2019t work. Try again.');
+            window.setChowaniecSession(Object.assign({}, data.user, { key: data.key }));
+            typedPasscode = a;
+            secureDone.code = true;
+            $('opt-code-form').hidden = true;
+            $('opt-code-done').hidden = false;
+            if (window.ChowaniecHaptics) window.ChowaniecHaptics.tap('success');
+            updateSecureButton();
+        } catch (e2) {
+            say('No connection. Try again in a moment.');
+        } finally {
+            this.disabled = false;
+        }
+    });
+    $('btn-bio-set').addEventListener('click', async function () {
+        var err = $('bio-set-error');
+        err.hidden = true;
+        this.disabled = true;
+        try {
+            var r = await PK().register();
+            if (r.cancelled) return;
+            if (r.error) { err.textContent = r.error; err.hidden = false; return; }
+            secureDone.bio = true;
+            $('opt-bio-form').hidden = true;
+            $('opt-bio-done-t').textContent = bioLabel().charAt(0).toUpperCase() + bioLabel().slice(1) + ' is on for this phone.';
+            $('opt-bio-done').hidden = false;
+            if (window.ChowaniecHaptics) window.ChowaniecHaptics.tap('success');
+            updateSecureButton();
+        } finally {
+            this.disabled = false;
+        }
+    });
+    $('btn-secure-done').addEventListener('click', function () {
+        var u = window.getChowaniecUser();
+        try { localStorage.setItem(deviceAskedKey(u), String(Date.now())); } catch (e) { /* ignore */ }
+        fetch('/.netlify/functions/auth', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Chowaniec-Key': u.key }, body: JSON.stringify({ action: 'offered' }) }).catch(function () {});
+        finish(u);
     });
 
     function paintSizes(size) {

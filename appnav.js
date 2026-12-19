@@ -224,6 +224,7 @@
   }
   function activeTab() {
     if (LIMITED && /^\/settings(\/|$)/.test(path)) return 'settings';
+    if (LIMITED && /^\/group(\/|$)/.test(path)) return 'trip';
     if (path === '/' || path === '') return 'home';
     if (/^\/(messages|group)(\/|$)/.test(path)) return 'chats';
     if (/^\/games(\/|$)/.test(path)) return 'games';
@@ -277,7 +278,7 @@
       nav.querySelectorAll('.ch-tab').forEach(function (t) { t.removeAttribute('aria-current'); t.classList.remove('is-on'); });
       a.setAttribute('aria-current', 'page');
     });
-    try { if (!sessionStorage.getItem('ch_nav_seen')) { nav.classList.add('is-new'); sessionStorage.setItem('ch_nav_seen', '1'); } } catch (e) { /* ignore */ }
+    // (The tab bar used to slide up on the first page of a visit. It now just stays put: calmer and quicker.)
     prefetchTabs();
   }
 
@@ -620,7 +621,10 @@
       if (HTMLScriptElement.supports && HTMLScriptElement.supports('speculationrules')) {
         var s = document.createElement('script');
         s.type = 'speculationrules';
-        s.textContent = JSON.stringify({ prefetch: [{ source: 'list', urls: TABS.map(function (t) { return t.href; }).filter(function (h) { return h !== path; }), eagerness: 'moderate' }] });
+        // Android (Chrome): the other tabs are quietly loaded ahead of time, so tapping one shows it instantly.
+        // The group chat is left out (opening it marks messages as read).
+        var urls = TABS.map(function (t) { return t.href; }).filter(function (h) { return h && h !== path && h !== '#' && !/^\/(group|meet)\//.test(h); });
+        s.textContent = JSON.stringify({ prerender: [{ source: 'list', urls: urls, eagerness: 'eager' }] });
         document.head.appendChild(s);
       }
     } catch (e) { /* ignore */ }

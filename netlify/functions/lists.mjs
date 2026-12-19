@@ -11,7 +11,7 @@ import { resolveRoom } from '../lib/rooms.mjs';
 import { listLists, createList, addItems, toggleItem, removeItems, clearDone, deleteList } from '../lib/lists-store.mjs';
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   const url = new URL(req.url);
   try {

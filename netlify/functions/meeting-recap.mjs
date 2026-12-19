@@ -9,7 +9,7 @@ import { logAction } from '../lib/ai-policy.mjs';
 import { recordJoin, getAttendance, chatForAttendees, postMeetingRecap, isMeetingCode, chatsForHost, catchUp } from '../lib/meeting-recap.mjs';
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   try {
     if (req.method === 'GET') {

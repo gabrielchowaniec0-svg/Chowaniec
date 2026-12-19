@@ -51,7 +51,7 @@ async function sweep(day) {
 
 export default async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
 
   let body;

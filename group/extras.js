@@ -784,7 +784,19 @@
         loadScheduled();
         setInterval(() => { if (document.visibilityState === 'visible') loadScheduled(); }, 60000);
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadScheduled(); });
-        showTipOnce();
+        simplifyForLimited();
+        if (!(G.state.user && G.state.user.limited)) showTipOnce();
+    }
+
+    // Trip (limited) accounts get a plain chat: photos, video and location only, no tips.
+    function simplifyForLimited() {
+        if (!(G.state.user && G.state.user.limited)) return;
+        ['btn-gif', 'btn-poll', 'btn-share', 'btn-sheet', 'btn-sticker', 'btn-saved', 'btn-smart'].forEach((id) => {
+            const el = $(id);
+            if (el) el.style.display = 'none';
+        });
+        const hint = document.querySelector('#empty p.text-sm');
+        if (hint) hint.textContent = 'Type a message below, or tap + to send a photo.';
     }
 
     function showTipOnce() {

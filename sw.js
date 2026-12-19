@@ -4,13 +4,12 @@
 //   Chat photos  (/.netlify/functions/group?media=…, immutable)   cache first, capped
 //   Other API calls are never cached here (the pages keep their own offline copies of chats and notes).
 // Bumping VERSION throws the old caches away and re-downloads the shell, so every deploy busts stale scripts.
-const VERSION = 'v24';
+const VERSION = 'v27';
 const SHELL_CACHE = `chowaniec-shell-${VERSION}`;
 const RUNTIME_CACHE = `chowaniec-rt-${VERSION}`;
 const MEDIA_CACHE = `chowaniec-media-${VERSION}`;
 const RUNTIME_MAX = 80;
 const MEDIA_MAX = 120;
-const PAGE_TIMEOUT_MS = 3000;
 
 // Must succeed for the worker to install.
 const PRECACHE = ['/offline.html', '/icons/icon-192.png', '/icons/badge-96.png', '/manifest.webmanifest'];
@@ -21,7 +20,7 @@ const STUDIO = ['/studio/studio.css', '/studio/studio.js', '/studio/store.js', '
   '/studio/vendor/mp4-muxer.js', '/studio/vendor/webm-muxer.js', '/studio/vendor/mp4box.all.min.js'];
 // Shared scripts that pages add at run time (pwa.js loadExtras and friends), so they aren't in any page's HTML.
 const SHARED = ['/theme.js', '/theme.css', '/theme-fx.js', '/onboarding.js', '/feedback.js', '/polish.js', '/quickjump.js', '/robot-float.js', '/robot.js', '/robot.css',
-  '/haptics.js', '/pwa.js', '/calls.js', '/appnav.js', '/account-sync.js', '/app-icons.js', '/voice.js', '/design.css', '/passwords.js', '/auth-gate.js', '/directory.js', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
+  '/haptics.js', '/tailwind.css', '/passkey.js', '/pwa.js', '/calls.js', '/appnav.js', '/account-sync.js', '/app-icons.js', '/voice.js', '/design.css', '/passwords.js', '/auth-gate.js', '/directory.js', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 
 const sameOrigin = (url) => url.origin === self.location.origin;
 SHARED.push('/loader.js'); // page loading cover (kept on its own line)
@@ -120,9 +119,9 @@ async function handlePage(event) {
   if (!cached) {
     try { return await network; } catch (e) { return (await shell.match('/offline.html')) || Response.error(); }
   }
-  // Network first, but don't keep someone staring at a blank screen on a weak signal.
-  const winner = await Promise.race([network.catch(() => null), timeout(PAGE_TIMEOUT_MS)]);
-  return winner || cached;
+  // Saved copy straight away (the fresh one is saved in the background for next time), so pages open instantly.
+  // Every deploy changes VERSION, which re-downloads all pages, so a saved page is never more than one visit old.
+  return cached;
 }
 
 async function staleWhileRevalidate(event, cacheName, max) {

@@ -12,7 +12,7 @@ export default async (req) => {
     return json(200, { paused: await pausedNames() });
   }
   // A switched-off account may still check in: that's how its app learns it is switched off.
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user || user.name === 'Guest') return json(401, { error: 'Please sign in again.' });
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
 
@@ -29,7 +29,8 @@ export default async (req) => {
     if (device) await saveDevice(user.name, device);
     if (paused) return json(200, { paused: true });
     const [prompts, remote] = await Promise.all([getPrompts(user.name), getRemote(user.name)]);
-    return json(200, { paused: false, prompts: prompts.filter((p) => p.status === 'pending'), remote });
+    // `hidden`: switched-off trip accounts, which the app leaves out of every list of people.
+    return json(200, { paused: false, prompts: prompts.filter((p) => p.status === 'pending'), remote, hidden: await pausedNames() });
   }
 
   if (body.action === 'prompt') {

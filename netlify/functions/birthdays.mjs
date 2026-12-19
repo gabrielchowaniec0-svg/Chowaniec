@@ -3,7 +3,7 @@ import { getUser, json } from '../lib/auth.mjs';
 import { getBirthdays, setBirthdays } from '../lib/birthdays-store.mjs';
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user) return json(401, { error: 'Please sign in again.' });
   if (req.method === 'GET') return json(200, { birthdays: await getBirthdays() });
   if (req.method === 'POST') {

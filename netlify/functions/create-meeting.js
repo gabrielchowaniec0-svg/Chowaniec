@@ -14,7 +14,7 @@ function generateMeetingCode() {
 }
 
 exports.handler = async (event) => {
-  const rejection = precheck(event);
+  const rejection = await precheck(event);
   if (rejection) return rejection;
 
   // Retry on the rare chance a generated code is already taken.

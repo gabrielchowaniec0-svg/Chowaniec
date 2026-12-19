@@ -7,7 +7,6 @@
     <meta name="theme-color" content="#000000">
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
     <title>Note Uploader</title>
-    <link rel="preconnect" href="https://cdn.tailwindcss.com">
     <link rel="preconnect" href="https://unpkg.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,14 +16,13 @@
     <script src="/theme.js"></script><script src="/loader.js"></script>
 
     <script src="/pwa.js" defer></script>
-    <!-- Tailwind is only used by the shared passcode box -->
-    <script src="https://cdn.tailwindcss.com" defer></script>
     <!-- Markdown rendering (always sanitized with DOMPurify); same pinned versions as /notes -->
     <script src="https://unpkg.com/marked@18.1.1/lib/marked.umd.js" defer></script>
     <script src="https://unpkg.com/dompurify@3.4.17/dist/purify.min.js" defer></script>
     <script src="../passwords.js"></script>
     <script src="../auth-gate.js"></script>
     <link rel="stylesheet" href="/uploader/uploader.css">
+    <link rel="stylesheet" href="/tailwind.css">
 </head>
 <body>
 <div id="app-root">

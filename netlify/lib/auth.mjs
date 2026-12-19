@@ -1,6 +1,7 @@
 // Who is calling: the X-Chowaniec-Key header, or the remembered-sign-in cookie
 // (needed for <img> requests and the service worker, which can't add headers).
 import passwords from '../../passwords.js';
+import { userForKeyAsync } from './credentials.mjs';
 
 export const { PASSCODE_HASHES } = passwords;
 
@@ -12,7 +13,7 @@ export function userForKey(key) {
 // direct messages, calls (and joining them on /meet), notifications, their own settings, and the chat's
 // live location and sign-up sheets (both only ever show the chat they were shared in).
 // Every other function treats them as signed out.
-export const LIMITED_FUNCTIONS = ['group', 'call', 'push', 'unread', 'settings', 'meeting-token', 'location', 'signup', 'account'];
+export const LIMITED_FUNCTIONS = ['group', 'call', 'push', 'unread', 'settings', 'meeting-token', 'location', 'signup', 'account', 'auth'];
 
 export function functionName(url) {
   try {
@@ -26,15 +27,18 @@ export function functionName(url) {
 
 export const allowedFor = (user, fn) => !!user && (!user.limited || LIMITED_FUNCTIONS.includes(fn));
 
-export function getUser(req) {
+// Who is calling (async: a key can be a sign-in session, see ./credentials.mjs). Null when signed out,
+// or when a trip account calls a function it isn't allowed to use.
+export async function getUser(req) {
   const header = req.headers.get('x-chowaniec-key');
-  let user = null;
-  if (header) user = userForKey(header);
-  else {
+  let key = header;
+  if (!key) {
     const cookie = req.headers.get('cookie') || '';
     const match = cookie.match(/(?:^|;\s*)chowaniec_auth=([0-9a-f]{64})(?:;|$)/);
-    user = match ? userForKey(match[1]) : null;
+    key = match ? match[1] : null;
   }
+  const user = await userForKeyAsync(key);
+  if (user) await refreshHidden();
   return user && allowedFor(user, functionName(req.url)) ? user : null;
 }
 
@@ -42,7 +46,7 @@ export function getUser(req) {
 // Functions answer that with pausedReply(), which the app shows as "your account is switched off for now"
 // instead of signing the person out.
 export async function getActiveUser(req) {
-  const user = getUser(req);
+  const user = await getUser(req);
   if (!user || !user.limited) return user;
   const { isPaused } = await import('./accounts.mjs');
   return (await isPaused(user.name)) ? { paused: true, name: user.name } : user;
@@ -56,9 +60,24 @@ export function familyNames() {
   return [...new Set(accounts().filter((u) => !u.limited).map((u) => u.name))];
 }
 
-// The family plus the vacation accounts.
+// Trip accounts Gabriel has switched off are hidden everywhere: chat members, @mentions,
+// direct messages, notifications. The list is refreshed on every signed-in request.
+let HIDDEN = new Set();
+let hiddenAt = 0;
+export async function refreshHidden() {
+  if (Date.now() - hiddenAt < 3000) return HIDDEN;
+  try {
+    const { pausedNames } = await import('./accounts.mjs');
+    HIDDEN = new Set(await pausedNames());
+    hiddenAt = Date.now();
+  } catch (e) { /* keep the last list */ }
+  return HIDDEN;
+}
+export const isHiddenName = (name) => HIDDEN.has(name);
+
+// The family plus the vacation accounts that are switched on.
 export function allNames() {
-  return [...new Set(accounts().map((u) => u.name))];
+  return [...new Set(accounts().map((u) => u.name))].filter((n) => !HIDDEN.has(n));
 }
 
 export const isLimitedName = (name) => accounts().some((u) => u.name === name && u.limited);

@@ -205,6 +205,20 @@
                     <div>${devices}</div>
                     <div class="sub-h">Prompts</div>
                     <div>${prompts}</div>
+                    <div class="sub-h">Passcode and ${esc('Face ID')}</div>
+                    <p class="lead" style="margin-top:6px">${p.passcode.custom ? `${p.passcode.by === p.name ? `${esc(p.name)} chose their own passcode` : `${esc(p.passcode.by)} set a new passcode`} ${ago(p.passcode.changedAt)}.` : 'Still using the original passcode from the family.'}
+                        ${p.passkeys.length ? ` Face ID or fingerprint is on for ${p.passkeys.map((k) => esc(k.device || 'a phone')).join(', ')}.` : ' No Face ID or fingerprint yet.'}
+                        ${p.sessions ? ` Signed in on ${p.sessions} device${p.sessions === 1 ? '' : 's'} with it.` : ''}</p>
+                    <form class="ctl" data-setpc="${esc(p.name)}" novalidate>
+                        <label class="field-label" style="margin:10px 0 0" for="pc-${esc(p.name)}">Give ${esc(p.name)} a new passcode</label>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="pc-${esc(p.name)}" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" style="flex:1;min-width:140px;min-height:44px;font:inherit;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--ch-line-strong);background:var(--input-bg, var(--ch-surface-2));color:var(--ch-text)">
+                        <button type="submit" class="btn solid">Set passcode</button></div>
+                        <p class="lead">Passcodes are stored scrambled, so nobody (not even you) can look them up. Setting a new one signs ${esc(p.name)} out everywhere; tell them the new one.</p>
+                    </form>
+                    <div class="actions" style="margin-top:6px">
+                        ${p.passcode.custom ? `<button type="button" class="btn" data-resetpc="${esc(p.name)}">Go back to original passcode</button>` : ''}
+                        ${p.passkeys.length ? `<button type="button" class="btn danger" data-rmpk="${esc(p.name)}">Turn off Face ID / fingerprint</button>` : ''}
+                    </div>
                     <div class="sub-h">Account</div>
                     <div class="actions" style="margin-top:6px">
                         ${p.limited ? `<button type="button" class="btn ${p.enabled ? 'danger' : 'solid'}" data-toggle="${esc(p.name)}">${p.enabled ? 'Switch account off' : 'Switch account on'}</button>` : ''}
@@ -237,10 +251,28 @@
         } else if (b.dataset.toggle) {
             const p = people.find((x) => x.name === b.dataset.toggle);
             await act({ action: 'enable', names: [p.name], enabled: !p.enabled }, `${p.name} switched ${p.enabled ? 'off' : 'on'}`);
+        } else if (b.dataset.resetpc) {
+            if (!confirm(`Set ${b.dataset.resetpc}'s passcode back to the original one? They'll be signed out everywhere.`)) return;
+            await act({ action: 'reset-passcode', name: b.dataset.resetpc }, `${b.dataset.resetpc} is back on the original passcode`);
+        } else if (b.dataset.rmpk) {
+            if (!confirm(`Turn off Face ID / fingerprint for ${b.dataset.rmpk} on every phone?`)) return;
+            await act({ action: 'remove-passkeys', name: b.dataset.rmpk }, 'Face ID / fingerprint turned off');
         } else if (b.dataset.signout) {
             if (!confirm(`Sign ${b.dataset.signout} out on every device? They'll need their passcode to sign back in.`)) return;
             await act({ action: 'sign-out', name: b.dataset.signout }, `${b.dataset.signout} will be signed out within a minute`);
         }
+    });
+
+    $('people').addEventListener('submit', async (e) => {
+        const f = e.target.closest('[data-setpc]');
+        if (!f) return;
+        e.preventDefault();
+        const name = f.dataset.setpc;
+        const input = f.querySelector('input');
+        const passcode = input.value.trim();
+        if (passcode.length < 4) { toast('Use at least 4 letters or numbers.', true); return; }
+        if (!confirm(`Set ${name}'s passcode to "${passcode}"? They'll be signed out everywhere and need the new one.`)) return;
+        await act({ action: 'set-passcode', name, passcode }, `${name}'s new passcode is saved`);
     });
 
     async function act(body, done) {
@@ -263,7 +295,9 @@
             $('send-push-wrap').classList.toggle('hidden', !data.pushReady);
             renderTrip();
             renderWho();
-            renderPeople();
+            // Don't redraw while a passcode is being typed.
+            const typing = document.activeElement && document.activeElement.tagName === 'INPUT' && $('people').contains(document.activeElement) && document.activeElement.value;
+            if (!typing) renderPeople();
         } catch (e) {
             $('loading').textContent = e.message;
         }

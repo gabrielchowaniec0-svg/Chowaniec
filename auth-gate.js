@@ -63,7 +63,7 @@
 
     const user = await window.checkChowaniecPasscode(entered);
 
-    if (user) {
+    if (user && user.key) {
       window.setChowaniecSession(user);
       unlockApplication();
     } else {

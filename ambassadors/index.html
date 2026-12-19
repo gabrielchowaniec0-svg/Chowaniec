@@ -20,7 +20,6 @@
         window.AMB_TOKEN = new URLSearchParams(location.search).get('t') || '';
         if (!window.AMB_TOKEN) {
             document.write('<script src="/pwa.js" defer><\/script>');
-            document.write('<script src="https://cdn.tailwindcss.com" defer><\/script>');
             document.write('<script src="../auth-gate.js"><\/script>');
         } else {
             document.documentElement.classList.add('amb-personal');
@@ -29,6 +28,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
     <link rel="stylesheet" href="/settings/settings.css">
     <link rel="stylesheet" href="/ambassadors/ambassadors.css">
+    <script>if (!window.AMB_TOKEN) document.write('<link rel="stylesheet" href="/tailwind.css">');</script>
 </head>
 <body>
 <div id="app-root">
