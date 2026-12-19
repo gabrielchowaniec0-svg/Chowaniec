@@ -12,7 +12,7 @@ export function userForKey(key) {
 // direct messages, calls (and joining them on /meet), notifications, their own settings, and the chat's
 // live location and sign-up sheets (both only ever show the chat they were shared in).
 // Every other function treats them as signed out.
-export const LIMITED_FUNCTIONS = ['group', 'call', 'push', 'unread', 'settings', 'meeting-token', 'location', 'signup'];
+export const LIMITED_FUNCTIONS = ['group', 'call', 'push', 'unread', 'settings', 'meeting-token', 'location', 'signup', 'account'];
 
 export function functionName(url) {
   try {
@@ -37,6 +37,17 @@ export function getUser(req) {
   }
   return user && allowedFor(user, functionName(req.url)) ? user : null;
 }
+
+// Like getUser, but a trip account Gabriel has switched off comes back as { paused: true }.
+// Functions answer that with pausedReply(), which the app shows as "your account is switched off for now"
+// instead of signing the person out.
+export async function getActiveUser(req) {
+  const user = getUser(req);
+  if (!user || !user.limited) return user;
+  const { isPaused } = await import('./accounts.mjs');
+  return (await isPaused(user.name)) ? { paused: true, name: user.name } : user;
+}
+export const pausedReply = () => Response.json({ error: 'Your account is switched off for now.', paused: true }, { status: 403 });
 
 const accounts = () => Object.values(PASSCODE_HASHES).filter((u) => u.name !== 'Guest');
 

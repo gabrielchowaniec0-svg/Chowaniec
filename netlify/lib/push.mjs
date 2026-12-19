@@ -75,12 +75,12 @@ export async function sendPush(users, payload, { exclude, kind = 'other', room =
   // '*' is the whole family: vacation accounts only hear from their own chats.
   let names = users === '*' ? [...new Set(familyNames().concat(blobs.map(ownerOf)))].filter((n) => !isLimitedName(n)) : [...new Set(users)];
   if (exclude) names = names.filter((n) => n !== exclude);
-  if (kind !== 'test') names = await whoWantsPush(names, kind, new Date(), room);
+  if (kind !== 'test' && kind !== 'admin') names = await whoWantsPush(names, kind, new Date(), room);
 
   // People with Chowaniec open get an in-app toast (with quick buttons) instead of a phone notification.
   // Calls ring with their own popup, and test notifications always go to the phone.
   let delivered = 0;
-  if (inApp && kind !== 'test' && kind !== 'call' && names.length) {
+  if (inApp && kind !== 'test' && kind !== 'call' && kind !== 'admin' && names.length) {
     try {
       const online = await onlineAmong(names);
       if (online.length) {

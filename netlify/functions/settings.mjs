@@ -1,11 +1,12 @@
 // Per-person settings.
 //   GET           -> { name, host, settings }
 //   POST { settings: { notifications: {...} } } -> { settings }
-import { getUser, json } from '../lib/auth.mjs';
+import { getActiveUser, pausedReply, json } from '../lib/auth.mjs';
 import { getSettings, saveSettings } from '../lib/user-settings.mjs';
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getActiveUser(req);
+  if (user && user.paused) return pausedReply();
   if (!user) return json(401, { error: 'Please sign in again.' });
 
   if (req.method === 'GET') {

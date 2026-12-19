@@ -147,6 +147,7 @@
     function tile(acc) {
         var wrap = document.createElement('div');
         wrap.setAttribute('role', 'listitem');
+        wrap.dataset.name = acc.name;
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'si-person';
@@ -165,6 +166,19 @@
         $(a.limited ? 'grid-trip' : 'grid-family').appendChild(tile(a));
     });
     if (!$('grid-trip').children.length) { $('h-trip').hidden = true; $('grid-trip').hidden = true; }
+    // Trip accounts Gabriel hasn't switched on yet are hidden (if the server can't be reached, everyone shows).
+    function pausedList() {
+        return fetch('/.netlify/functions/account?public=1', { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : { paused: [] }; })
+            .then(function (d) { return Array.isArray(d.paused) ? d.paused : []; })
+            .catch(function () { return []; });
+    }
+    pausedList().then(function (paused) {
+        document.querySelectorAll('[data-name]').forEach(function (el) { el.hidden = paused.indexOf(el.dataset.name) !== -1; });
+        var anyTrip = Array.prototype.some.call($('grid-trip').children, function (el) { return !el.hidden; });
+        $('h-trip').hidden = !anyTrip;
+        $('grid-trip').hidden = !anyTrip;
+    });
     $('btn-guest').hidden = !accounts.some(function (a) { return a.name === 'Guest'; });
     $('btn-guest').addEventListener('click', function () { choose({ name: 'Guest' }); });
 
@@ -224,6 +238,7 @@
             }
             if (!user) { fail('That passcode didn\u2019t work. Check it and try again.'); return; }
             if (user.name !== chosen.name) { fail(chosen.name === 'Guest' ? 'That isn\u2019t the guest passcode.' : 'That isn\u2019t ' + chosen.name + '\u2019s passcode. Check it and try again.'); return; }
+            if (user.limited && (await pausedList()).indexOf(user.name) !== -1) { fail(user.name + '\u2019s account is switched off for now. Gabriel will switch it on soon.'); return; }
             window.setChowaniecSession(user);
             if (window.ChowaniecHaptics) window.ChowaniecHaptics.tap('success');
             // First sign-in on this phone: ask about text size once.

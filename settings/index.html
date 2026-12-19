@@ -138,6 +138,16 @@
             <div class="s" id="bday-msg" role="status" style="min-height:18px"></div>
         </section>
 
+        <section class="card hidden" id="admin-card" aria-labelledby="h-admin">
+            <h2 id="h-admin">Account controls</h2>
+            <a class="linkrow" href="/admin/">
+                <span class="row-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span>
+                <div class="grow"><div class="t" style="font-weight:500">Manage accounts</div>
+                    <div class="s" style="font-size:calc(13px * var(--ts, 1));color:var(--muted);margin-top:2px">Switch the trip accounts on or off, send setup prompts and change people's settings. Only you see this.</div></div>
+                <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
+            </a>
+        </section>
+
         <section class="card" aria-labelledby="h-sec">
             <h2 id="h-sec">Security</h2>
             <div class="row">
@@ -170,6 +180,7 @@
 <script src="/settings/settings.js"></script>
 <script src="/settings/polish-settings.js"></script>
 <script src="/settings/robot-settings.js"></script>
+<script>(function () { var u = window.getChowaniecUser && window.getChowaniecUser(); if (u && u.name === 'Gabriel' && !u.limited) document.getElementById('admin-card').classList.remove('hidden'); })();</script>
 <script>document.getElementById('btn-replay-welcome').addEventListener('click', function () { if (window.ChowaniecOnboarding) window.ChowaniecOnboarding.replay(); });
 document.getElementById('btn-whats-new').addEventListener('click', function () { if (window.ChowaniecOnboarding && window.ChowaniecOnboarding.whatsNew) window.ChowaniecOnboarding.whatsNew(); });</script>
 <script>

@@ -4,7 +4,7 @@
 //   GET  ?id=<callId>                -> { call }          how a call you're in is going (the caller's screen)
 //   POST { action: 'start', room }   -> { call }          rings everyone else in that chat
 //   POST { action: 'answer' | 'decline' | 'cancel', id } -> { call }
-import { getUser, json } from '../lib/auth.mjs';
+import { getActiveUser, pausedReply, json } from '../lib/auth.mjs';
 import { resolveRoom } from '../lib/rooms.mjs';
 import { startCall, incomingFor, respond, sendMissed, markSeen, publicCall } from '../lib/calls.mjs';
 import { readInbox } from '../lib/inbox.mjs';
@@ -13,7 +13,8 @@ const MIN_GAP_MS = 10 * 1000;   // one call at a time per person (guards against
 const lastStart = new Map();
 
 export default async (req, context) => {
-  const user = getUser(req);
+  const user = await getActiveUser(req);
+  if (user && user.paused) return pausedReply();
   if (!user) return json(401, { error: 'Please sign in again.' });
   const url = new URL(req.url);
 

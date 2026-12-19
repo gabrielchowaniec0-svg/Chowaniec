@@ -415,6 +415,7 @@
             handleUnauthorized();
             throw new ApiError(401, data.error || 'Please sign in again.');
         }
+        if (res.status === 403 && data.paused) window.dispatchEvent(new Event('chowaniec-paused'));
         if (!res.ok) throw new ApiError(res.status, data.error || `Something went wrong (${res.status}).`);
         return data;
     }

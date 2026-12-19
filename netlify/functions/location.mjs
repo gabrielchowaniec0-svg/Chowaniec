@@ -7,7 +7,7 @@
 //   GET ?room=<id>   -> { shares, now }    every share in that chat (members only)
 //   GET ?active=1    -> { sharing: [{ id, name, until, room, roomName, mine, paused }], now }  across my chats
 //   GET ?id=<share>  -> { share, now }
-import { getUser, json } from '../lib/auth.mjs';
+import { getActiveUser, pausedReply, json } from '../lib/auth.mjs';
 import { resolveRoom, canAccessRoom } from '../lib/rooms.mjs';
 import { publishMessage } from '../lib/group-post.mjs';
 import {
@@ -18,7 +18,8 @@ import {
 const now = () => new Date(clock.now()).toISOString();
 
 export default async (req) => {
-  const user = getUser(req);
+  const user = await getActiveUser(req);
+  if (user && user.paused) return pausedReply();
   if (!user) return json(401, { error: 'Please sign in again.' });
   if (user.name === 'Guest') return json(403, { error: 'Location sharing is for the family.' });
   const url = new URL(req.url);

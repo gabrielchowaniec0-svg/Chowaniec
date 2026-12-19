@@ -106,6 +106,7 @@ if (typeof window !== 'undefined') {
       sessionStorage.setItem('chowaniec_authenticated', 'true');
       sessionStorage.setItem('chowaniec_user', JSON.stringify(user));
       if (user && user.key) writeAuthCookie(user.key, AUTH_COOKIE_MAX_AGE);
+      try { localStorage.setItem('chowaniec_signed_in_at', String(Date.now())); } catch (e) { /* storage blocked */ }
     };
 
     window.clearChowaniecSession = function () {
