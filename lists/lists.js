@@ -101,7 +101,11 @@
   }
 
   function load() {
-    return S.api(API).then(function (d) { lists = d.lists; render(); }).catch(function (e) { $('lists').innerHTML = ''; S.toast(e.message, true); });
+    return S.api(API, { offline: true }).then(function (d) { lists = d.lists; render(); return !d.savedAt; }).catch(function (e) {
+      if (!lists || !lists.length) $('lists').innerHTML = '<p class="s" style="text-align:center;padding:28px 12px">' + esc(e.message) + '</p>';
+      S.toast(e.message, true);
+      return false;
+    });
   }
 
   function start() {

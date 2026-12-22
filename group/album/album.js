@@ -95,20 +95,28 @@
     }).join('') + (complete ? '' : '<p class="al-empty">Showing the most recent photos.</p>');
   }
 
+  const SAVED = `chowaniec_saved_${String(user.name || '').toLowerCase()}_album_${room}`;
   async function load() {
     try {
       const res = await fetch(`${API}?album=1&room=${encodeURIComponent(room)}`, { headers: { 'X-Chowaniec-Key': user.key }, cache: 'no-store' });
       if (res.status === 401 || res.status === 403) { $('al-days').innerHTML = '<p class="al-empty">You’re not in this chat.</p>'; return; }
       if (!res.ok) throw new Error('bad');
       const data = await res.json();
+      try { localStorage.setItem(SAVED, JSON.stringify(data)); } catch (e) { /* storage full */ }
+      show(data);
+    } catch (e) {
+      // No connection: the album as this phone last saw it (photos already opened are saved too).
+      if (items.length) return;
+      try { const old = JSON.parse(localStorage.getItem(SAVED) || 'null'); if (old && (old.items || []).length) { show(old); return; } } catch (x) { /* nothing usable */ }
+      $('al-days').innerHTML = '<p class="al-empty">Couldn’t load the photos. Check your connection and try again.</p>';
+    }
+  }
+  function show(data) {
       items = (data.items || []).slice().sort((a, b) => (a.id < b.id ? 1 : -1));
       const byDay = new Map();
       items.forEach((it) => { const d = dayOf(it.createdAt); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(it); });
       groups = [...byDay.entries()].map(([day, list]) => ({ day, items: list }));
       render(data.complete !== false);
-    } catch (e) {
-      if (!items.length) $('al-days').innerHTML = '<p class="al-empty">Couldn’t load the photos. Check your connection and try again.</p>';
-    }
   }
 
   // ---------- viewer & slideshow ----------

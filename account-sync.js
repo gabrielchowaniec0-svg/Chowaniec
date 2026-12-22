@@ -309,7 +309,7 @@
       try { for (const k of await caches.keys()) { await caches.delete(k); cleared += 1; } } catch (e) { /* no caches */ }
       try {
         // Saved copies of pages and chats (never unsent messages: those stay in the outbox).
-        Object.keys(localStorage).filter((k) => /^chowaniec_(chatcache_|home_v1|dmcache|msgs_cache)/.test(k)).forEach((k) => { localStorage.removeItem(k); cleared += 1; });
+        Object.keys(localStorage).filter((k) => /^chowaniec_(chatcache_|saved_|home_v1|dmcache|msgs_cache)/.test(k)).forEach((k) => { localStorage.removeItem(k); cleared += 1; });
       } catch (e) { /* storage blocked */ }
       try { if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) { /* ignore */ }
       try { await post({ action: 'command', id: c.id, report: { device: deviceName(d), version, notifications: d.notifications, push: d.push, cleared } }); } catch (e) { /* reported as not done; it runs again */ }

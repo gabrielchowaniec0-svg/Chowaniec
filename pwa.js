@@ -383,10 +383,13 @@
     let hadController = !!navigator.serviceWorker.controller;
     let reloadPending = false;
     const reloadNow = () => { if (!reloadPending) { reloadPending = true; location.reload(); } };
+    // Never under someone's fingers: not in Meet, a game or Studio, and not over something half typed. The next page they open is new anyway.
+    const inTheMiddle = () => /^\/(meet|studio|games\/[^/]+)(\/|$)/.test(location.pathname) ||
+      [...document.querySelectorAll('textarea, input[type="text"], input:not([type]), [contenteditable="true"]')].some((f) => f.getClientRects().length && (f === document.activeElement || f.id === 'composer-input') && String(f.value === undefined ? f.textContent : f.value).trim());
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController) { hadController = true; return; }   // first install, nothing old on screen
-      if (Date.now() - loadedAt < 20000 || document.visibilityState === 'hidden') { reloadNow(); return; }
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reloadNow(); });
+      if ((Date.now() - loadedAt < 20000 || document.visibilityState === 'hidden') && !inTheMiddle()) { reloadNow(); return; }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !inTheMiddle()) reloadNow(); });
     });
   }
 

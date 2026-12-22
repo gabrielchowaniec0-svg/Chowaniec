@@ -82,12 +82,16 @@
   }
   async function load(quiet) {
     try {
-      const data = await S.api(API);
+      const data = await S.api(API, { offline: true });
       if (quiet && data.board.v === board.v) return;
       const first = !channels.length;
       take(data);
       if (first) renderFilters();
-    } catch (e) { if (!quiet) S.toast(e.message, true); }
+    } catch (e) {
+      if (quiet) return;
+      S.toast(e.message, true);
+      if (!channels.length) { $('board').removeAttribute('aria-busy'); $('board').innerHTML = `<p class="bd-empty" style="margin:16px;flex:1">${esc(e.message)}</p>`; }
+    }
   }
   async function act(body) {
     busy = true;

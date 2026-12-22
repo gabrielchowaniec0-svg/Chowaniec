@@ -307,13 +307,13 @@
 
   // ---------------------------------------------------------------- loading
   function load() {
-    return S.api(`${API}${month ? `?month=${encodeURIComponent(month)}` : ''}`).then((d) => {
+    return S.api(`${API}${month ? `?month=${encodeURIComponent(month)}` : ''}`, { offline: true }).then((d) => {
       data = d;
       month = d.month;
       const keep = document.activeElement && document.activeElement.id;
       render();
       if (keep && $(keep) && keep !== 'main') $(keep).focus({ preventScroll: true });
-    }).catch((e) => { if (!data) $('main').innerHTML = ''; S.toast(e.message, true); });
+    }).catch((e) => { if (!data) $('main').innerHTML = `<p style="text-align:center;padding:32px 12px;color:var(--ch-muted)">${esc(e.message)}</p>`; S.toast(e.message, true); });
   }
 
   function start() {

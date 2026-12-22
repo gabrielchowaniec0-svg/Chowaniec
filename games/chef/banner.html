@@ -1,0 +1,22 @@
+<!-- Kitchen Rush banner: inline animated SVG + scoped CSS (class prefix .bn-chef), shown on the /games/ card. -->
+<div class="bn-chef">
+<style>
+.bn-chef { position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: inherit; background: linear-gradient(135deg, #fed7aa, #ea580c); isolation: isolate; }
+.bn-chef svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bn-chef .toss { transform-box: fill-box; transform-origin: center; animation: bnChefToss 1.6s cubic-bezier(.4,0,.6,1) infinite; }
+.bn-chef .fire path { transform-box: fill-box; transform-origin: 50% 100%; animation: bnChefFire .4s ease-in-out infinite alternate; }
+.bn-chef .fire path:nth-child(2) { animation-delay: -.2s; }
+@keyframes bnChefToss { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-44px) rotate(180deg); } }
+@keyframes bnChefFire { to { transform: scaleY(1.25); } }
+@media (prefers-reduced-motion: reduce) { .bn-chef * { animation: none !important; } }
+</style>
+<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+<rect y="158" width="320" height="42" fill="#7c2d12"/><rect y="152" width="320" height="8" fill="#9a3412"/>
+<g transform="translate(0 26)"><g fill="#fff" stroke="#e7e5e4" stroke-width="1.5"><path d="M34 44h40v50l-5-4-5 4-5-4-5 4-5-4-5 4-5-4-5 4z"/><path d="M84 44h40v42l-5-4-5 4-5-4-5 4-5-4-5 4-5-4-5 4z"/></g>
+<path d="M22 42h114" stroke="#7c2d12" stroke-width="5" stroke-linecap="round"/><g stroke="#fb923c" stroke-width="3.5" stroke-linecap="round"><path d="M42 56h24M42 65h16M92 56h24M92 65h18"/></g></g>
+<g class="fire"><path d="M176 156c-8-9-2-15 1-22 4 7 11 13 5 22z" fill="#fde047"/><path d="M196 156c-9-10-2-18 2-26 5 8 13 16 6 26z" fill="#facc15"/><path d="M217 156c-8-9-2-15 1-22 4 7 11 13 5 22z" fill="#fde047"/></g>
+<g class="toss"><circle cx="198" cy="98" r="15" fill="#ef4444"/><circle cx="198" cy="98" r="11" fill="#f87171"/><g fill="#fecaca"><circle cx="194" cy="94" r="2.4"/><circle cx="203" cy="96" r="2.4"/><circle cx="197" cy="103" r="2.4"/></g></g>
+<path d="M150 116h96l-9 19a8 8 0 0 1-7 4h-64a8 8 0 0 1-7-4z" fill="#1f2937"/><rect x="146" y="112" width="104" height="8" rx="4" fill="#374151"/><rect x="246" y="112" width="56" height="8" rx="4" fill="#111827"/>
+<g transform="translate(258 58)" fill="#fff"><circle cx="8" cy="16" r="12"/><circle cx="24" cy="11" r="14"/><circle cx="40" cy="16" r="12"/><path d="M6 20h36v24H6z"/><path d="M6 37h36" stroke="#fdba74" stroke-width="4"/></g>
+</svg>
+</div>

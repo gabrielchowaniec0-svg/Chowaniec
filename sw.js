@@ -1,20 +1,20 @@
 // Chowaniec service worker: app shell for offline use, runtime caching, push notifications and the app icon badge.
-//   Pages        network first, but after 3 s (or with no signal) the saved copy is shown; offline.html as a last resort
+//   Pages        the saved copy straight away, refreshed in the background; offline.html as a last resort
 //   Scripts, styles, fonts (ours and the CDNs')   stale-while-revalidate, in a size-capped runtime cache
 //   Chat photos  (/.netlify/functions/group?media=…, immutable)   cache first, capped
 //   Other API calls are never cached here (the pages keep their own offline copies of chats and notes).
 // Bumping VERSION throws the old caches away and re-downloads the shell, so every deploy busts stale scripts.
-const VERSION = 'v35';
+const VERSION = 'v36';
 const SHELL_CACHE = `chowaniec-shell-${VERSION}`;
 const RUNTIME_CACHE = `chowaniec-rt-${VERSION}`;
-const MEDIA_CACHE = `chowaniec-media-${VERSION}`;
+const MEDIA_CACHE = 'chowaniec-media';   // not versioned: photos never change, so an update must not throw them away
 const RUNTIME_MAX = 80;
 const MEDIA_MAX = 120;
 
 // Must succeed for the worker to install.
 const PRECACHE = ['/offline.html', '/icons/icon-192.png', '/icons/badge-96.png', '/manifest.webmanifest'];
 // The main pages: each is cached along with the scripts and styles it links to. Missing pages (a 404) are skipped.
-const PAGES = ['/', '/group/', '/messages/', '/notes/', '/calendar/', '/lists/', '/board/', '/ambassadors/', '/games/', '/ai/', '/settings/', '/trophies/', '/studio/', '/uploader/', '/signin/'];
+const PAGES = ['/', '/group/', '/messages/', '/group/album/', '/settings/notifications/', '/notes/', '/calendar/', '/lists/', '/board/', '/ambassadors/', '/games/', '/ai/', '/settings/', '/trophies/', '/studio/', '/uploader/', '/signin/'];
 // Studio (camera app): its own files, plus the export helpers export.js loads on demand, so it opens offline.
 const STUDIO = ['/studio/studio.css', '/studio/studio.js', '/studio/store.js', '/studio/camera.js', '/studio/gestures.js', '/studio/export.js',
   '/studio/vendor/mp4-muxer.js', '/studio/vendor/webm-muxer.js', '/studio/vendor/mp4box.all.min.js'];
@@ -63,7 +63,16 @@ async function cacheShell() {
   const cache = await caches.open(SHELL_CACHE);
   await cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })));
   const assets = new Set(SHARED.concat(STUDIO).map((u) => new URL(u, self.location.origin).href));
-  await Promise.all(PAGES.map(async (path) => {
+  // Pages opened before this update (each game, say) are saved again too, so an update doesn't take them away offline.
+  const pages = new Set(PAGES);
+  for (const name of await caches.keys()) {
+    if (!name.startsWith('chowaniec-shell-') || name === SHELL_CACHE) continue;
+    for (const req of await (await caches.open(name)).keys()) {
+      const u = new URL(req.url);
+      if (sameOrigin(u) && u.pathname.endsWith('/')) pages.add(u.pathname);
+    }
+  }
+  await Promise.all([...pages].map(async (path) => {
     try {
       const res = await fetch(new Request(path, { cache: 'reload', credentials: 'same-origin' }));
       if (!res.ok || !/text\/html/.test(res.headers.get('content-type') || '')) return;

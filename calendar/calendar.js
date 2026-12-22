@@ -70,13 +70,16 @@
         return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
     }
 
+    let loadTurn = 0;
     async function load() {
         const { from, to } = monthRange();
         const upcomingEnd = new Date(`${state.today}T12:00:00Z`);
         upcomingEnd.setUTCDate(upcomingEnd.getUTCDate() + 60);
         const hi = upcomingEnd.toISOString().slice(0, 10) > to ? upcomingEnd.toISOString().slice(0, 10) : to;
         const lo = from < state.today ? from : state.today;
+        const turn = ++loadTurn;
         const data = await api(`${API}?from=${lo}&to=${hi}&linked=1`);
+        if (turn !== loadTurn) return;   // another month was opened meanwhile: its answer wins
         state.events = data.events || [];
         state.linked = data.linked || [];
         state.today = data.today || state.today;
@@ -500,7 +503,7 @@
         bind();
         $('cal-offline').addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) boot(); });
         window.addEventListener('online', () => boot());
-        window.ChowaniecRefresh = () => boot();   // pull to refresh (/gestures.js)
+        window.ChowaniecRefresh = () => boot().then(() => navigator.onLine !== false);   // pull to refresh (/gestures.js)
         await boot();
     }
 

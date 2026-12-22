@@ -19,7 +19,7 @@
       method, cache: 'no-store', credentials: 'same-origin',
       headers: Object.assign({ 'X-Chowaniec-Key': (u && u.key) || '' }, payload ? { 'Content-Type': 'application/json' } : {}),
       body: payload ? JSON.stringify(payload) : undefined
-    });
+    }).catch(() => { throw Object.assign(new Error('Could not reach the server. Check your connection.'), { offline: true }); });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status });
     offset = data.now - (t0 + Date.now()) / 2;
@@ -37,7 +37,11 @@
     busy = false;
   }
   async function refresh() {
-    try { S = await call('GET'); render(false); } catch (e) { /* offline: keep the last picture */ }
+    try { S = await call('GET'); render(false); } catch (e) {
+      // offline: keep the last picture; if there isn't one yet, say why (it keeps trying every 2 s)
+      const hint = !S && body && body.querySelector('.cg-hint');
+      if (hint) hint.textContent = e.offline ? 'The restaurant is shared by the whole family, so it needs a connection. It opens by itself once you’re back online.' : e.message;
+    }
   }
   async function hello() {
     if (Date.now() - helloAt < 25000) return;

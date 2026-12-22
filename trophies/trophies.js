@@ -21,7 +21,8 @@
   function user() { return window.getChowaniecUser ? window.getChowaniecUser() : null; }
   async function get(q) {
     const u = user();
-    const res = await fetch(`${API}?${q}`, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Chowaniec-Key': (u && u.key) || '' } });
+    const res = await fetch(`${API}?${q}`, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Chowaniec-Key': (u && u.key) || '' } })
+      .catch(() => { throw Object.assign(new Error('Could not reach the server. Check your connection.'), { offline: true }); });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status });
     return data;

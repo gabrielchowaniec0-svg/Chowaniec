@@ -75,7 +75,7 @@
       cache: 'no-store',
       headers: Object.assign({ 'X-Chowaniec-Key': (u && u.key) || '' }, body ? { 'Content-Type': 'application/json' } : {}),
       body: body ? JSON.stringify(body) : undefined
-    });
+    }).catch(() => { throw Object.assign(new Error('Could not reach the server. Check your connection.'), { offline: true }); });
     learnClock(res.headers.get('X-Server-Time'), sent, Date.now());
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status, data });
