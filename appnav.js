@@ -168,8 +168,18 @@
     '.ch-nav-dim{position:fixed;inset:0;z-index:calc(var(--ch-z-nav,45) - 1);background:rgba(10,10,14,.3);opacity:0;pointer-events:none;transition:opacity .22s ease}',
     'html[data-theme="dark"] .ch-nav-dim{background:rgba(0,0,0,.5)}',
     '.ch-nav-dim.on{opacity:1}',
-    // floating bits that sit above the dimming layer (Bob) fade with it
-    'html.ch-nav-dragging #bob-float:not(.in-header){opacity:.35;transition:opacity .22s ease}',
+    // the list that opens above More while dragging: slide up into it and let go on a name
+    '.ch-nav__menu{position:absolute;bottom:calc(100% + 8px);z-index:2;min-width:190px;padding:6px;border-radius:22px;pointer-events:none;',
+    'background:color-mix(in srgb,var(--ch-surface,#fff) 95%,transparent);-webkit-backdrop-filter:saturate(1.8) blur(24px);backdrop-filter:saturate(1.8) blur(24px);',
+    'border:1px solid var(--ch-glass-border,rgba(0,0,0,.08));box-shadow:0 18px 40px -12px rgba(0,0,0,.4);',
+    'opacity:0;transform:translateY(10px) scale(.92);transform-origin:bottom right;transition:opacity .18s ease,transform .3s cubic-bezier(.34,1.4,.5,1)}',
+    '.ch-nav__menu.on{opacity:1;transform:none}',
+    '.ch-nav__menu span{display:flex;align-items:center;height:var(--row,38px);padding:0 14px;border-radius:14px;color:var(--ch-text,#0a0a0a);white-space:nowrap;',
+    'font:500 calc(15.5px * min(var(--ts, 1), 1.25))/1 var(--ch-font-ui,Outfit,system-ui,sans-serif);transition:background-color .12s ease}',
+    '.ch-nav__menu span.on{background:color-mix(in srgb,var(--ch-text,#0a0a0a) 10%,transparent);font-weight:700}',
+    'html[data-theme="dark"] .ch-nav__menu span.on{background:rgba(255,255,255,.14)}',
+    // floating bits that normally sit above everything (Bob) drop under the dimming layer while dragging
+    'html.ch-nav-dragging #bob-float:not(.in-header){z-index:calc(var(--ch-z-nav,45) - 2)}',
     '@media (max-width:1023.98px){.ch-nav{touch-action:none}}',
     '.ch-nav .ch-tab:focus-visible{outline:none!important;box-shadow:none!important}.ch-tab:focus-visible .ch-tab__ic{box-shadow:var(--ch-focus)}',
     '.ch-tab__badge{position:absolute;top:-3px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ch-danger,#dc2626);color:#fff;',
@@ -377,7 +387,7 @@
       press = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(function () { if (press) startDrag(); }, 260) };
     });
     nav.addEventListener('pointermove', function (e) {
-      if (drag && e.pointerId === drag.id) { drag.fx = e.clientX - drag.left; return; }
+      if (drag && e.pointerId === drag.id) { drag.fx = e.clientX - drag.left; drag.fy = e.clientY; return; }
       if (!press || e.pointerId !== press.id) return;
       var dx = Math.abs(e.clientX - press.x), dy = Math.abs(e.clientY - press.y);
       if (dx > 9 && dx > dy) { startDrag(); if (drag) drag.fx = e.clientX - drag.left; }
@@ -399,7 +409,7 @@
     var list = tabs().map(function (el) { return { el: el, id: el.dataset.tab, label: (el.querySelector('.ch-tab__label') || el).textContent, href: el.getAttribute('href'), b: tabBox(el) }; });
     if (!list.length) return;
     var from = list.filter(function (t) { return t.id === pillAt; })[0] || list[0];
-    drag = { id: p.id, left: n.left, list: list, from: from.id, fx: p.x - n.left, cx: from.b.cx, s: 0, t: performance.now(), near: null, raf: 0 };
+    drag = { id: p.id, left: n.left, top: n.top, list: list, from: from.id, fx: p.x - n.left, fy: p.y, cx: from.b.cx, s: 0, t: performance.now(), near: null, raf: 0, menu: false, item: null };
     try { nav.setPointerCapture(p.id); } catch (err) { /* ignore */ }
     nav.classList.add('is-drag');
     pill.classList.remove('is-anim');
@@ -421,6 +431,8 @@
     d.t = now;
     var first = d.list[0].b, last = d.list[d.list.length - 1].b;
     var target = Math.max(first.cx - first.w * 0.25, Math.min(last.cx + last.w * 0.25, d.fx));
+    var above = d.fy < d.top - 4;                                // finger has left the bar, upwards
+    if (d.menu && above) target = d.near.b.cx;                   // in the More list: the pill stays on More
     var prev = d.cx;
     d.cx = reduced() ? target : d.cx + (target - d.cx) * Math.min(1, 0.32 * dt / 16.7);
     var v = Math.abs(d.cx - prev) / dt;                         // px per ms
@@ -436,15 +448,64 @@
       var dist = Math.abs(d.cx - t.b.cx);
       if (dist < best) { best = dist; near = t; }
     });
+    if (d.menu && above) near = d.near;
     if (near !== d.near) {
       if (d.near) hap('light');
       d.near = near;
       bubble.textContent = near.label;
     }
+    // Over More (and More has a list): open the list above it; it stays open while the finger is up in it.
+    var wantMenu = near.id === 'more' && MORE.length && (above ? d.menu : true);
+    if (wantMenu !== d.menu) { d.menu = wantMenu; showMenu(wantMenu); }
+    if (d.menu) pickItem(above ? d.fy : null);
+    bubble.classList.toggle('on', !d.menu);
     var bw = bubble.offsetWidth || 80, vw = document.documentElement.clientWidth;
     var bx = Math.max(bw / 2 + 8 - d.left, Math.min(vw - bw / 2 - 8 - d.left, d.fx));
     bubble.style.left = bx + 'px';
     d.raf = requestAnimationFrame(frame);
+  }
+  var menu = null, menuRows = [];
+  function showMenu(on) {
+    if (on) {
+      if (!menu) {
+        menu = document.createElement('div');
+        menu.className = 'ch-nav__menu';
+        menu.setAttribute('aria-hidden', 'true');
+        menu.innerHTML = MORE.map(function (m, i) { return '<span data-i="' + i + '">' + esc(m.label) + '</span>'; }).join('');
+        nav.appendChild(menu);
+      }
+      var more = nav.querySelector('.ch-tab[data-tab="more"]');
+      var b = more ? tabBox(more) : null;
+      // rows shrink a little on short screens so the whole list fits above the bar
+      var row = Math.max(30, Math.min(38, Math.floor((nav.getBoundingClientRect().top - 24 - 12) / MORE.length)));
+      menu.style.setProperty('--row', row + 'px');
+      menu.style.right = b ? Math.max(0, nav.clientWidth - (b.x + b.w) - 3) + 'px' : '0px';
+      void menu.offsetWidth;
+      menu.classList.add('on');
+      menuRows = Array.prototype.slice.call(menu.children);
+      hap('light');
+    } else if (menu) {
+      menu.classList.remove('on');
+      menuRows.forEach(function (r) { r.classList.remove('on'); });
+      if (drag) drag.item = null;
+    }
+  }
+  function pickItem(y) {
+    var hit = null;
+    if (y != null) {
+      var mr = menu.getBoundingClientRect();
+      var x = drag.fx + drag.left;
+      if (x > mr.left - 40 && x < mr.right + 30) {
+        menuRows.forEach(function (r) { var rr = r.getBoundingClientRect(); if (y >= rr.top - 3 && y < rr.bottom + 3) hit = r; });
+        if (!hit && y < mr.top && y > mr.top - 30) hit = menuRows[0];
+      }
+    }
+    var item = hit ? MORE[Number(hit.dataset.i)] : null;
+    if (item !== drag.item) {
+      if (item) hap('light');
+      drag.item = item;
+      menuRows.forEach(function (r) { r.classList.toggle('on', r === hit); });
+    }
   }
   function endDrag(cancelled) {
     var d = drag;
@@ -457,6 +518,16 @@
     bubble.classList.remove('on');
     if (dim) dim.classList.remove('on');
     root.classList.remove('ch-nav-dragging');
+    var item = !cancelled && d.menu ? d.item : null;
+    showMenu(false);
+    if (item) {                                                   // let go on a name in the More list
+      movePill('more', true);
+      setTimeout(function () { suppressClick = false; }, 450);
+      hap('medium');
+      setTimeout(function () { location.href = item.href; }, reduced() ? 0 : 200);
+      return;
+    }
+    if (!cancelled && d.menu && d.fy < d.top - 4) cancelled = true;   // let go above the bar, but not on a name
     var to = cancelled || !d.near ? d.list.filter(function (t) { return t.id === d.from; })[0] : d.near;
     if (!to) return;
     movePill(to.id, true);
