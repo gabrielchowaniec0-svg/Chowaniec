@@ -8,7 +8,7 @@
 //
 // 2. Pull to refresh: at the top of a page, pull down and let go. A ring fills as you pull, spins while the page
 //    fetches fresh data, then shows a tick. Pages say how to refresh with
-//      window.ChowaniecRefresh = function () { return promise; }
+//      window.ChowaniecRefresh = function () { return promise; }   (resolve to false when it couldn't)
 //    Pages without one don't get pull to refresh (a reload could lose something half typed). <html data-no-ptr> turns it off.
 (function () {
   'use strict';
@@ -216,8 +216,9 @@
     var started = Date.now();
     var job;
     try { job = typeof window.ChowaniecRefresh === 'function' ? window.ChowaniecRefresh() : null; } catch (e) { job = null; }
-    Promise.resolve(job).catch(function () { /* the page shows its own error */ }).then(function () {
+    Promise.resolve(job).catch(function () { return false; }).then(function (ok) {
       setTimeout(function () {
+        if (ok === false || navigator.onLine === false) { ptr.classList.remove('spin'); hap('warning'); hide(); return; }   // no tick when nothing came
         ptr.classList.remove('spin'); ptr.classList.add('done'); hap('success');
         setTimeout(hide, 650);
       }, Math.max(0, 550 - (Date.now() - started)));    // long enough to see that something happened

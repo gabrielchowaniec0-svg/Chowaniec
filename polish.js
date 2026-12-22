@@ -122,7 +122,7 @@
   const signedIn = () => (window.getChowaniecUser ? window.getChowaniecUser() : null);
   async function birthdays() {
     const user = signedIn();
-    if (!user || !user.key) return [];
+    if (!user || !user.key || user.limited) return [];
     try {
       const cached = JSON.parse(sessionStorage.getItem('chowaniec_birthdays') || 'null');
       if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.list;

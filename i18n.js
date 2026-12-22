@@ -302,6 +302,8 @@
     // offline
     'You\'re offline': 'Brak internetu',
     'You’re offline': 'Brak internetu',
+    'Will send when online': 'Wyślemy, gdy wróci internet',
+    'Could not reach the server. Check your connection.': 'Brak połączenia z serwerem. Sprawdź internet.',
     'Chowaniec needs an internet connection for this page. Check your connection and try again.': 'Ta strona potrzebuje internetu. Sprawdź połączenie i spróbuj ponownie.',
 
     // Gabriel's prompts and screens (account-sync.js)
@@ -478,6 +480,8 @@
     [/^Set up (.+) · last used (.+)$/, (m, a, b) => `Dodano ${longDate(a)} · ostatnio ${longDate(b)}`],
     [/^Set up (.+)$/, (m, a) => `Dodano ${longDate(a)}`],
     [/^Times use your time zone \((.+)\)\.$/, (m, z) => `Godziny według Twojej strefy czasowej (${z}).`],
+    [/^You’re offline\. Showing saved messages(?: from (Mon|Tue|Wed|Thu|Fri|Sat|Sun),? (.+?))?\. (?:(\d+) messages? will send when you’re back online\.|Anything you send will go when you’re back online\.)$/, (m, d, t, n) =>
+      `Brak internetu. Zapisane wiadomości${t ? ` (${DAYS[d]}, ${t})` : ''}. ${n ? `Czeka na wysłanie: ${n}. Wyślemy, gdy wróci internet.` : 'To, co napiszesz, wyślemy, gdy wróci internet.'}`],
     [/^You’re offline\. Showing your chats as of (.+)$/, (m, t) => `Brak internetu. Czaty z ${t}`],
     [/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})(.*)$/, (m, d, mo, n, rest) => `${DAYS[d]}, ${n} ${MON[mo]}${rest}`],
     [/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/, (m, d) => ({ Monday: 'Poniedziałek', Tuesday: 'Wtorek', Wednesday: 'Środa', Thursday: 'Czwartek', Friday: 'Piątek', Saturday: 'Sobota', Sunday: 'Niedziela' }[d])],

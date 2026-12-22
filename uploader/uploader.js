@@ -66,7 +66,7 @@
     var u = me() || {};
     var opts = { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Chowaniec-Key': u.key || '' } };
     if (body) { opts.method = 'POST'; opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
-    return fetch(path, opts).then(function (res) {
+    return fetch(path, opts).catch(function () { throw Object.assign(new Error('Could not reach the server.'), { offline: true }); }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status });
         return data;

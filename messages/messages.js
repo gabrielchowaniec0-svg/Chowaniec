@@ -92,14 +92,16 @@
       var sum = lastDms.reduce(function (a, d) { return a + (d.unread || 0); }, 0);
       if (lastSum !== null && sum !== lastSum && window.ChowaniecBadge) window.ChowaniecBadge.refresh(true);
       lastSum = sum;
+      return true;
     }).catch(function (e) {
       var cached = readCache();
       if (cached && (!e.status || navigator.onLine === false)) {
         if (!lastDms.length) { lastDms = cached.dms; draw(); }
         offlineNote(true, cached.at);
-        return;
+        return false;
       }
       if (!lastDms.length) $('talked').innerHTML = '<p class="dm-empty">' + esc(e.message) + '</p>';
+      return false;
     });
   }
 
@@ -247,6 +249,8 @@
     if (peek && peek.sliding) release();
   });
   document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.dm-row')) e.preventDefault(); });
+  // Rows are links: without this, Android starts dragging the link and the slide onto an action is cut off.
+  document.addEventListener('dragstart', function (e) { if (e.target.closest && e.target.closest('.dm-row')) e.preventDefault(); });
   document.addEventListener('click', function (e) {
     if (suppressTap && e.target.closest && e.target.closest('.dm-swipe')) { e.preventDefault(); e.stopPropagation(); }
   }, true);

@@ -1,0 +1,25 @@
+<!-- Family Restaurant banner: inline animated SVG + scoped CSS (class prefix .bn-restaurant), shown on the /games/ card. -->
+<div class="bn-restaurant">
+<style>
+.bn-restaurant { position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: inherit; background: linear-gradient(135deg, #bae6fd, #0d9488); isolation: isolate; }
+.bn-restaurant svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bn-restaurant .sign { transform-box: fill-box; transform-origin: 50% 0; animation: bnRestSign 2.4s ease-in-out infinite alternate; }
+.bn-restaurant .glow { animation: bnRestGlow 2s ease-in-out infinite alternate; }
+.bn-restaurant .steam path { animation: bnRestSteam 2s ease-out infinite; }
+.bn-restaurant .steam path:nth-child(2) { animation-delay: -1s; }
+@keyframes bnRestSign { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes bnRestGlow { from { opacity: .75; } to { opacity: 1; } }
+@keyframes bnRestSteam { from { transform: translateY(6px); opacity: 0; } 40% { opacity: .8; } to { transform: translateY(-10px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bn-restaurant * { animation: none !important; } }
+</style>
+<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+<rect y="170" width="320" height="30" fill="#0f766e"/><rect x="66" y="58" width="188" height="114" rx="6" fill="#fff7ed"/>
+<path d="M58 34h204l10 32H48z" fill="#ef4444"/><path d="M92 34h34l-3 32H83zM160 34h34l7 32h-41zM228 34h34l10 32h-37z" fill="#fff"/>
+<path d="M48 66h224c0 15-32 15-32 0 0 15-32 15-32 0 0 15-32 15-32 0 0 15-32 15-32 0 0 15-32 15-32 0 0 15-32 15-32 0 0 15-32 15-32 0z" fill="#dc2626"/>
+<g class="glow"><rect x="80" y="92" width="76" height="52" rx="5" fill="#fde68a"/></g><path d="M118 92v52M80 118h76" stroke="#fff7ed" stroke-width="4"/>
+<rect x="180" y="90" width="50" height="82" rx="5" fill="#92400e"/><rect x="188" y="98" width="34" height="34" rx="3" fill="#fde68a"/><circle cx="222" cy="140" r="3" fill="#fcd34d"/>
+<g class="sign"><path d="M205 98v7" stroke="#78350f" stroke-width="2"/><rect x="190" y="104" width="30" height="15" rx="3" fill="#0d9488"/><path d="m199 111 4 4 8-7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<path d="M22 152h40M42 152v22M32 174h20" stroke="#78350f" stroke-width="5" stroke-linecap="round"/><path d="M30 142h24a12 8 0 0 1-24 0z" fill="#fff"/><g class="steam" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M38 136c-3-4 3-6 0-10"/><path d="M47 136c-3-4 3-6 0-10"/></g>
+<circle cx="284" cy="146" r="17" fill="#22c55e"/><circle cx="274" cy="154" r="12" fill="#16a34a"/><path d="M272 162h24l-3 14h-18z" fill="#b45309"/>
+</svg>
+</div>
