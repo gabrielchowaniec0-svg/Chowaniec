@@ -363,6 +363,7 @@
     if (!limited) add('/quickjump.js');
     add('/calls.js');
     add('/appnav.js');
+    add('/gestures.js');
     add('/account-sync.js');
     if (!limited && /^\/(group|notes|calendar|lists)(\/|$)/.test(location.pathname)) add('/robot-float.js');
   })();

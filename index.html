@@ -1104,8 +1104,10 @@
         pending.push(Promise.resolve(loadWeather(false)).finally(relayout));
         relayout();
         // Remember the cards once they've all had their say.
-        Promise.allSettled(pending).then(() => { clearTimeout(saveTimer); saveTimer = setTimeout(saveHomeCache, 300); });
+        return Promise.allSettled(pending).then(() => { clearTimeout(saveTimer); saveTimer = setTimeout(saveHomeCache, 300); });
       }
+      // Pull down at the top of Home to refresh every card (/gestures.js).
+      window.ChowaniecRefresh = () => (isAuthenticated() && me() ? loadDashboard() : Promise.resolve());
       function renderHome() {
         const on = isAuthenticated() && !!me();
         $('home-out').hidden = on;

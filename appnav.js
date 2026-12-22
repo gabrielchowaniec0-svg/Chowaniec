@@ -630,27 +630,7 @@
       }
     };
     el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-sheet-close]')) api.close(); });
-    // drag down to dismiss (from the handle, or anywhere when the panel is scrolled to the top)
-    var startY = null, dy = 0, dragging = false;
-    panel.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1) return;
-      var fromHandle = !!e.target.closest('.ch-sheet__handle');
-      if (!fromHandle && panel.scrollTop > 0) return;
-      startY = e.touches[0].clientY; dy = 0; dragging = false;
-    }, { passive: true });
-    panel.addEventListener('touchmove', function (e) {
-      if (startY == null) return;
-      dy = e.touches[0].clientY - startY;
-      if (!dragging && dy > 8) { dragging = true; el.classList.add('is-dragging'); }
-      if (dragging) { el.style.setProperty('--ch-drag', Math.max(0, dy) + 'px'); if (e.cancelable) e.preventDefault(); }
-    }, { passive: false });
-    panel.addEventListener('touchend', function () {
-      if (startY == null) return;
-      startY = null;
-      el.classList.remove('is-dragging');
-      if (dragging && dy > 110) api.close(); else el.style.setProperty('--ch-drag', '0px');
-      dragging = false;
-    });
+    // Pulling the sheet down to close it is handled for every sheet by /gestures.js.
     el._chSheet = api;
     return api;
   }
