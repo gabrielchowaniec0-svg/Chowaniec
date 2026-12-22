@@ -2,12 +2,14 @@
 // The browser joins it audio-only and turns on transcription with speaker separation
 // (diarization), so an in-person conversation on one phone can be split by voice.
 // Any signed-in family member may start one; rooms expire after 4 hours.
-const crypto = require('crypto');
-const { json, getUser, dailyRequest, precheck } = require('../lib/common.js');
+import crypto from 'node:crypto';
+import common from '../lib/common.js';
+
+const { serve, json, getUser, dailyRequest, precheck } = common;
 
 const ROOM_LIFETIME_SECONDS = 4 * 60 * 60;
 
-exports.handler = async (event) => {
+export default serve(async (event) => {
   const rejection = await precheck(event);
   if (rejection) return rejection;
   const user = await getUser(event);
@@ -34,4 +36,4 @@ exports.handler = async (event) => {
   }
   const { token } = await tokenRes.json();
   return json(200, { url: room.url, token });
-};
+});

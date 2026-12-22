@@ -1,10 +1,12 @@
 // Issues a Daily.co meeting token (and the room URL) so signed-in users can join private rooms.
 // Hosts (per passwords.js) join as room owners.
-const { json, getUser, dailyRequest, precheck, ROOM_NAME_PATTERN } = require('../lib/common.js');
+import common from '../lib/common.js';
+
+const { serve, json, getUser, dailyRequest, precheck, ROOM_NAME_PATTERN } = common;
 
 const TOKEN_LIFETIME_SECONDS = 12 * 60 * 60;
 
-exports.handler = async (event) => {
+export default serve(async (event) => {
   const rejection = await precheck(event);
   if (rejection) return rejection;
 
@@ -51,4 +53,4 @@ exports.handler = async (event) => {
 
   const { token } = await res.json();
   return json(200, { token, url });
-};
+});
