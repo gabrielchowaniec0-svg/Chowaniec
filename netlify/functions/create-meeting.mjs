@@ -1,7 +1,9 @@
 // Creates a private Daily.co room with a generated code (e.g. "abc-defg-hij").
-// Participants join it with a token from meeting-token.js.
-const crypto = require('crypto');
-const { json, dailyRequest, precheck } = require('../lib/common.js');
+// Participants join it with a token from meeting-token.mjs.
+import crypto from 'node:crypto';
+import common from '../lib/common.js';
+
+const { serve, json, dailyRequest, precheck } = common;
 
 const ROOM_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 // Director + Co-Director + 4 guests
@@ -13,7 +15,7 @@ function generateMeetingCode() {
   return `${part(3)}-${part(4)}-${part(3)}`;
 }
 
-exports.handler = async (event) => {
+export default serve(async (event) => {
   const rejection = await precheck(event);
   if (rejection) return rejection;
 
@@ -41,4 +43,4 @@ exports.handler = async (event) => {
   }
 
   return json(502, { error: 'Could not generate a unique meeting code. Please try again.' });
-};
+});

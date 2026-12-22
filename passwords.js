@@ -3,7 +3,7 @@
 // `host: true` grants host (Director) priority in Chowaniec Meet.
 // `limited: true` is a vacation account: it can only use the "Dominican Republic" chat, direct messages
 // and calls (the server enforces this in netlify/lib/auth.mjs).
-// This file is also required by netlify/functions/create-meeting.js.
+// This file is also used by the server (netlify/lib/credentials.mjs).
 const CHOWANIEC_PASSCODE_HASHES = {
   '36af96d4beb0c64a1b5035398e5cb28fb2184a4dad56e7d48d54ba5337d04443': { name: 'Gabriel', host: true },
   '00096bec10e72967b2dd17c8f6483841a1de2675d972f572f8ca41b2b7867a3f': { name: 'Liliana', host: false },

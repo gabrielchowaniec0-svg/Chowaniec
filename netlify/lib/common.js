@@ -31,7 +31,7 @@ async function getUser(event) {
 
 // POSTs `body` to the Daily REST API, or GETs when no body is given.
 function dailyRequest(path, body) {
-  const options = { headers: { Authorization: `Bearer ${process.env.DAILY_API_KEY}` } };
+  const options = { headers: { Authorization: `Bearer ${process.env.DAILY_API_KEY.trim()}` } };
   if (body !== undefined) {
     options.method = 'POST';
     options.headers['Content-Type'] = 'application/json';
@@ -50,4 +50,18 @@ async function precheck(event) {
   return null;
 }
 
-module.exports = { json, getUser, dailyRequest, precheck, ROOM_NAME_PATTERN };
+// Turns a handler written as (event) => { statusCode, headers, body } into a current Netlify function. The older
+// `exports.handler` style can't open the sign-in storage (Netlify Blobs) and crashes with MissingBlobsEnvironmentError.
+function serve(handler) {
+  return async (request) => {
+    const result = await handler({
+      httpMethod: request.method,
+      headers: Object.fromEntries(request.headers),
+      path: new URL(request.url).pathname,
+      body: await request.text()
+    });
+    return new Response(result.body, { status: result.statusCode, headers: result.headers });
+  };
+}
+
+module.exports = { serve, json, getUser, dailyRequest, precheck, ROOM_NAME_PATTERN };
