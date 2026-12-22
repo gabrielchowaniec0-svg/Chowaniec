@@ -215,8 +215,15 @@
     if (e.button > 0 || peek) return;
     var rowEl = e.target.closest && e.target.closest('.dm-row');
     if (!rowEl || e.target.closest('[data-more]') || openRow) return;
-    var sw = rowEl.closest('.dm-swipe');
-    if (!sw) return;
+    // one-to-one rows sit in a .dm-swipe; the group chats (added by /appnav.js) are plain links
+    var sw = rowEl.closest('.dm-swipe') || rowEl;
+    if (!sw.dataset.sw) {
+      var room = /[?&]room=([^&]+)/.exec(rowEl.getAttribute('href') || '');
+      if (!room) return;
+      var gid = decodeURIComponent(room[1]), nameEl = rowEl.querySelector('.dm-name'), av = rowEl.querySelector('.dm-av');
+      if (!byId[gid]) byId[gid] = { id: gid, name: nameEl ? nameEl.textContent : 'Group chat', group: true, avHtml: av ? av.outerHTML : '' };
+      sw.dataset.sw = gid;
+    }
     hold = { sw: sw, x: e.clientX, y: e.clientY, timer: setTimeout(function () { startPeek(sw, hold.x, hold.y); }, 430) };
     sw.classList.add('is-holding');
   });
@@ -227,7 +234,7 @@
   });
   document.addEventListener('pointerup', function () {
     dropHold();
-    if (peek && peek.sliding) { peek.sliding = false; var b = peek.hot; if (b) { hap('medium'); b.click(); } }
+    if (peek && peek.sliding) release();
   });
   document.addEventListener('pointercancel', function () { dropHold(); if (peek) peek.sliding = false; });
   // While the peek is up and the finger is still down, slide over the actions (and keep the page still).
@@ -237,13 +244,20 @@
     if (peek.sliding) hover(e.touches[0].clientX, e.touches[0].clientY);
   }, { passive: false });
   document.addEventListener('touchend', function () {
-    if (peek && peek.sliding) { peek.sliding = false; var b = peek.hot; if (b) { hap('medium'); b.click(); } }
+    if (peek && peek.sliding) release();
   });
   document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.dm-row')) e.preventDefault(); });
   document.addEventListener('click', function (e) {
     if (suppressTap && e.target.closest && e.target.closest('.dm-swipe')) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 
+  // The finger lifts after a hold: on an action, that picks it; anywhere else the peek stays up for tapping.
+  function release() {
+    peek.sliding = false;
+    var b = peek.hot;
+    if (b) { hap('medium'); peekAct(b.dataset.p, byId[peek.id], peek.el); }
+    else peek.upAt = Date.now();
+  }
   function hover(x, y) {
     var hit = null;
     peek.el.querySelectorAll('.dm-peek__acts button').forEach(function (b) {
@@ -278,12 +292,12 @@
     el.setAttribute('aria-label', d.name);
     el.innerHTML =
       '<a class="dm-peek__card" href="/group/?room=' + encodeURIComponent(id) + '">' +
-        '<div class="dm-peek__head">' + avatar(d) + '<span>' + esc(d.name) + '</span></div>' +
-        '<div class="dm-peek__msgs">' + (d.last ? peekBubbles([d.last], me) : '<p class="dm-peek__note">No messages yet. Say hello.</p>') + '</div>' +
+        '<div class="dm-peek__head">' + (d.group ? d.avHtml : avatar(d)) + '<span>' + esc(d.name) + '</span></div>' +
+        '<div class="dm-peek__msgs">' + (d.last ? peekBubbles([d.last], me) : '<p class="dm-peek__note">' + (d.group ? 'Loading…' : 'No messages yet. Say hello.') + '</p>') + '</div>' +
       '</a>' +
       '<div class="dm-peek__acts">' +
         '<button type="button" data-p="open"><span>Open chat</span>' + IC_OPEN + '</button>' +
-        '<button type="button" data-p="pin"><span>' + (pinned ? 'Unpin' : 'Pin to top') + '</span>' + IC_PIN2 + '</button>' +
+        (d.group ? '' : '<button type="button" data-p="pin"><span>' + (pinned ? 'Unpin' : 'Pin to top') + '</span>' + IC_PIN2 + '</button>') +
         (d.mutedUntil ? '<button type="button" data-p="unmute"><span>Unmute</span>' + IC_BELL + '</button>'
           : '<button type="button" data-p="mute"><span>Mute…</span>' + IC_MUTE2 + '</button>') +
         (d.unread ? '<button type="button" data-p="read"><span>Mark read</span>' + IC_READ + '</button>' : '') +
@@ -297,9 +311,13 @@
     S.api('/.netlify/functions/group?room=' + encodeURIComponent(id) + '&peek=1').then(function (data) {
       if (!peek || peek.el !== el) return;
       var list = (data.messages || []).filter(function (m) { return !m.deleted && !m.system; }).slice(-6);
-      if (list.length) el.querySelector('.dm-peek__msgs').innerHTML = peekBubbles(list, me);
-    }).catch(function () { /* the last message is already showing */ });
+      el.querySelector('.dm-peek__msgs').innerHTML = list.length ? peekBubbles(list, me) : '<p class="dm-peek__note">No messages yet. Say hello.</p>';
+    }).catch(function () {
+      var n = el.querySelector('.dm-peek__note');
+      if (n && d.group) n.textContent = 'Couldn’t load the messages. Tap to open the chat.';
+    });
     el.addEventListener('click', function (e) {
+      if (peek && peek.upAt && Date.now() - peek.upAt < 400) { e.preventDefault(); return; }   // the tap that ended the hold
       if (e.target === el) { e.preventDefault(); closePeek(); return; }
       var b = e.target.closest('[data-p]');
       if (!b) return;   // the card itself is a link to the chat
