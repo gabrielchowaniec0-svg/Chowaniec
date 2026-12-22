@@ -64,7 +64,7 @@
     // Pages the app saved for offline use (see /sw.js): chats and notes you've opened can still be read.
     (async function () {
       if (!window.caches) return;
-      const names = { '/': 'Home', '/group/': 'Group Chat', '/messages/': 'Messages', '/notes/': 'Notes', '/calendar/': 'Calendar', '/lists/': 'Lists', '/games/': 'Games', '/ai/': 'AI', '/settings/': 'Settings', '/watch/': 'Watch', '/trophies/': 'Trophies' };
+      const names = { '/': 'Home', '/group/': 'Group Chat', '/messages/': 'Messages', '/notes/': 'Notes', '/calendar/': 'Calendar', '/lists/': 'Lists', '/games/': 'Games', '/ai/': 'AI', '/settings/': 'Settings', '/trophies/': 'Trophies' };
       const found = [];
       for (const path of Object.keys(names)) if (await caches.match(path, { ignoreSearch: true })) found.push(path);
       if (!found.length) return;

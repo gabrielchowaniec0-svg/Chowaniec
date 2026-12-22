@@ -432,3 +432,51 @@
     get: chosen, set: set, markup: markup, show: show, hide: hide, hold: hold, release: release, mountPicker: mountPicker
   };
 })();
+
+// ---------- opening a chat from Messages: the row grows into the chat page, and shrinks back on the way out ----------
+// Uses cross-document View Transitions (theme.css turns them on): the row and the chat page share the name
+// "chat-card", their avatars "chat-av", so the browser morphs one into the other. Browsers without them just fade.
+(function () {
+  'use strict';
+  if (!('onpageswap' in window) || !('onpagereveal' in window)) return;
+  var LIST = /^\/messages\/?$/, CHAT = /^\/group\/?$/;
+  function rel(u) { try { var x = new URL(u, location.href); return { path: x.pathname, room: x.searchParams.get('room') || '' }; } catch (e) { return null; } }
+  function rowFor(room) {
+    if (!room) return null;
+    var all = document.querySelectorAll('a.dm-row[href*="room="]');
+    for (var i = 0; i < all.length; i++) { var r = rel(all[i].getAttribute('href')); if (r && r.room === room && all[i].getClientRects().length) return all[i]; }
+    return null;
+  }
+  function visible(el) { var r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }
+  function name(pairs, vt) {
+    pairs.forEach(function (p) { if (p[0]) p[0].style.viewTransitionName = p[1]; });
+    var clear = function () { pairs.forEach(function (p) { if (p[0]) p[0].style.viewTransitionName = ''; }); };
+    if (vt && vt.finished) vt.finished.then(clear, clear); else setTimeout(clear, 800);
+  }
+  function chatParts() { return [[document.getElementById('app-shell'), 'chat-card'], [document.getElementById('group-avatar'), 'chat-av']]; }
+  function rowParts(row) { return [[row, 'chat-card'], [row.querySelector('.dm-av'), 'chat-av']]; }
+  // leaving this page
+  window.addEventListener('pageswap', function (e) {
+    if (!e.viewTransition || !e.activation || !e.activation.entry) return;
+    var to = rel(e.activation.entry.url);
+    if (!to) return;
+    if (LIST.test(location.pathname) && CHAT.test(to.path)) {
+      var row = rowFor(to.room);
+      if (row && visible(row)) name(rowParts(row), e.viewTransition);
+    } else if (CHAT.test(location.pathname) && LIST.test(to.path)) {
+      name(chatParts(), e.viewTransition);
+    }
+  });
+  // arriving on this page
+  window.addEventListener('pagereveal', function (e) {
+    if (!e.viewTransition || !window.navigation || !navigation.activation || !navigation.activation.from) return;
+    var from = rel(navigation.activation.from.url);
+    if (!from) return;
+    if (CHAT.test(location.pathname) && LIST.test(from.path)) {
+      name(chatParts(), e.viewTransition);
+    } else if (LIST.test(location.pathname) && CHAT.test(from.path)) {
+      var row = rowFor(from.room);
+      if (row && visible(row)) name(rowParts(row), e.viewTransition);
+    }
+  });
+})();

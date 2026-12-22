@@ -344,10 +344,12 @@
 
     function bind() {
         $('btn-new').addEventListener('click', () => openForm(null));
+        bindSwipe();
         $('prev').addEventListener('click', () => shift(-1));
         $('next').addEventListener('click', () => shift(1));
         $('show-upcoming').addEventListener('click', () => { state.selected = null; render(); });
         $('grid').addEventListener('click', (e) => {
+            if ($('grid').dataset.swiped) return;   // the end of a swipe, not a tap on a day
             const b = e.target.closest('[data-day]');
             if (!b) return;
             state.selected = state.selected === b.dataset.day ? null : b.dataset.day;
@@ -409,14 +411,80 @@
         setInterval(() => { if (document.visibilityState === 'visible' && $('form-modal').classList.contains('gone')) load().then(render).catch(() => {}); }, 30000);
     }
 
-    async function shift(n) {
+    async function shift(n, fromSwipe) {
         let { y, m } = state.month;
         m += n;
         if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
         state.month = { y, m };
         state.selected = null;
+        render();                       // the new month's days straight away; its events follow
+        slideIn(n, fromSwipe);
         await load().catch(() => {});
         render();
+    }
+
+    // ---- swipe the month left / right ----
+    const reducedMo = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function slideIn(n, fromSwipe) {
+        const g = $('grid'), t = $('month-title');
+        if (reducedMo()) return;
+        [g, t].forEach((el) => {
+            el.style.transition = 'none';
+            el.style.transform = `translateX(${n > 0 ? 42 : -42}%)`;
+            el.style.opacity = '0';
+            void el.offsetWidth;
+            el.style.transition = 'transform .42s cubic-bezier(.22,1,.36,1), opacity .25s ease';
+            el.style.transform = ''; el.style.opacity = '';
+        });
+    }
+    function bindSwipe() {
+        const g = $('grid'), t = $('month-title');
+        const card = g.closest('section');
+        if (card) card.style.overflow = 'hidden';
+        g.style.touchAction = 'pan-y';
+        let sw = null;
+        g.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) { sw = null; return; }
+            sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false, trail: [{ x: e.touches[0].clientX, t: performance.now() }] };
+        }, { passive: true });
+        g.addEventListener('touchmove', (e) => {
+            if (!sw) return;
+            const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+            if (!sw.on) {
+                if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+                if (Math.abs(dy) > Math.abs(dx)) { sw = null; return; }   // scrolling the page
+                sw.on = true;
+                [g, t].forEach((el) => { el.style.transition = 'none'; });
+            }
+            if (e.cancelable) e.preventDefault();
+            sw.dx = dx;
+            sw.trail.push({ x: e.touches[0].clientX, t: performance.now() }); if (sw.trail.length > 5) sw.trail.shift();
+            const w = g.offsetWidth || 1;
+            g.style.transform = `translateX(${dx}px)`;
+            g.style.opacity = String(1 - Math.min(0.6, Math.abs(dx) / w));
+            t.style.transform = `translateX(${dx * 0.4}px)`;
+            t.style.opacity = String(1 - Math.min(0.7, Math.abs(dx) / (w * 0.7)));
+        }, { passive: false });
+        const end = () => {
+            const s = sw; sw = null;
+            if (!s || !s.on) return;
+            const a = s.trail[0], b = s.trail[s.trail.length - 1];
+            const v = b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
+            const go = Math.abs(s.dx) > Math.min(90, g.offsetWidth * 0.25) || (Math.abs(v) > 0.5 && Math.abs(s.dx) > 24);
+            if (go) {
+                const n = s.dx < 0 ? 1 : -1;
+                const out = n > 0 ? -60 : 60;
+                [g, t].forEach((el) => { el.style.transition = 'transform .16s ease-in, opacity .16s ease-in'; el.style.transform = `translateX(${el === g ? out : out * 0.4}%)`; el.style.opacity = '0'; });
+                if (window.ChowaniecHaptics) window.ChowaniecHaptics.tap('light');
+                setTimeout(() => shift(n, true), 150);
+            } else {
+                [g, t].forEach((el) => { el.style.transition = 'transform .45s cubic-bezier(.3,1.35,.45,1), opacity .25s ease'; el.style.transform = ''; el.style.opacity = ''; });
+            }
+            g.dataset.swiped = '1';
+            setTimeout(() => { delete g.dataset.swiped; }, 300);
+        };
+        g.addEventListener('touchend', end);
+        g.addEventListener('touchcancel', () => { if (sw) sw.dx = 0; end(); });
     }
 
     async function loadBirthdays() {

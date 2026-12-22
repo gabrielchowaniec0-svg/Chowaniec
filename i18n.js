@@ -250,6 +250,8 @@
     'Remove': 'Usuń',
     'Remove this? You’ll sign in with your passcode on that phone.': 'Usunąć? Na tamtym telefonie zalogujesz się hasłem.',
     'Install the app': 'Zainstaluj aplikację',
+    'Trophies': 'Trofea',
+    'Your level, XP and achievements.': 'Twój poziom, XP i osiągnięcia.',
     'Add Chowaniec to your phone\'s home screen.': 'Dodaj Chowaniec do ekranu głównego telefonu.',
     'Add Chowaniec to your phone’s home screen.': 'Dodaj Chowaniec do ekranu głównego telefonu.',
     'Language': 'Język',

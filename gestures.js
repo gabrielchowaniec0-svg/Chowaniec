@@ -236,5 +236,40 @@
   document.addEventListener('touchend', function () { sheetEnd(); ptrEnd(); });
   document.addEventListener('touchcancel', function () { if (sd) { sd.dy = 0; sd.trail = [sd.trail[0]]; } sheetEnd(); if (pd) pd.armed = false; ptrEnd(); });
 
+  // ---------------- shrinking title on pages without the shared header ----------------
+  // <h1 data-ch-collapse="Short title" data-back="#back-button">: once the big title scrolls away, a slim glass bar
+  // fades in at the top with the short title (and the page's back button), like the shared .ch-header.
+  function miniBar() {
+    var h = document.querySelector('h1[data-ch-collapse]');
+    if (!h || h._chMini || !('IntersectionObserver' in window)) return;
+    h._chMini = true;
+    if (!document.getElementById('ch-mini-css')) {
+      var st = document.createElement('style');
+      st.id = 'ch-mini-css';
+      st.textContent = '.ch-minibar{position:fixed;top:0;left:0;right:0;z-index:40;display:flex;align-items:center;justify-content:center;min-height:52px;padding:env(safe-area-inset-top,0px) 56px 0;' +
+        'background:var(--ch-glass-strong,rgba(255,255,255,.85));-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);border-bottom:1px solid var(--ch-line,rgba(0,0,0,.08));' +
+        'color:var(--ch-text,#111);font:600 17px/1.2 var(--ch-font-ui,Outfit,system-ui,sans-serif);opacity:0;transform:translateY(-8px);pointer-events:none;transition:opacity .2s ease,transform .3s cubic-bezier(.22,1,.36,1)}' +
+        '.ch-minibar.on{opacity:1;transform:none;pointer-events:auto}' +
+        '.ch-minibar a{position:absolute;left:8px;bottom:4px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:inherit}' +
+        '.ch-minibar a svg{width:22px;height:22px}' +
+        '@media (min-width:1024px){html[data-nav="on"] .ch-minibar{left:var(--ch-rail-w,84px)}}' +
+        '@media (prefers-reduced-motion:reduce){.ch-minibar{transform:none}}';
+      document.head.appendChild(st);
+    }
+    var bar = document.createElement('div');
+    bar.className = 'ch-minibar';
+    bar.setAttribute('aria-hidden', 'true');
+    var back = h.getAttribute('data-back') && document.querySelector(h.getAttribute('data-back'));
+    bar.innerHTML = (back ? '<a href="' + (back.getAttribute('href') || '/') + '" tabindex="-1" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></a>' : '') +
+      '<span></span>';
+    bar.querySelector('span').textContent = h.getAttribute('data-ch-collapse') || h.textContent;
+    document.body.appendChild(bar);
+    new IntersectionObserver(function (en) {
+      var gone = !en[0].isIntersecting && en[0].boundingClientRect.top < 0;
+      bar.classList.toggle('on', gone);
+    }, { rootMargin: '-52px 0px 0px 0px' }).observe(h);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', miniBar); else miniBar();
+
   window.ChowaniecGestures = { refreshing: function () { return busy; } };
 })();

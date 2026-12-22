@@ -42,7 +42,7 @@
   };
   var HREF = { '/': 'home', '/messages/': 'messages', '/group/': 'group', '/ai/': 'ai', '/meet/': 'meet', '/notes/': 'notes', '/lists/': 'lists',
     '/ambassadors/': 'ambassadors', '/board/': 'board', '/uploader/': 'uploader', '/studio/': 'studio', '/games/': 'games', '/calendar/': 'calendar',
-    '/settings/': 'settings', '/get-the-app/': 'app', '/watch/': 'watch', '/trophies/': 'trophies', '/search/': 'search' };
+    '/settings/': 'settings', '/get-the-app/': 'app', '/trophies/': 'trophies', '/search/': 'search' };
 
   // Drawings on a 64 x 64 grid. Classes: w white, l light tint, m the app colour, d its dark shade, k the pop colour;
   // sw / sm / sd / sk are the same colours as strokes.
