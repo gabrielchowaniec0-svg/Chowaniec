@@ -88,6 +88,31 @@
     size = size || 24;
     return '<svg class="ch-ic' + (extra ? ' ' + extra : '') + '" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + d + '</svg>';
   }
+  // Solid versions of the tab icons (shown as the highlight covers a tab). Details are cut out with a mask.
+  function solid(name) {
+    var F = 'fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"';
+    var m = function (id, cut) { return '<mask id="chf-' + id + '" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#fff"/>' + cut + '</mask>'; };
+    var cutS = 'fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round"';
+    var b;
+    switch (name) {
+      case 'home': b = '<path ' + F + ' d="M3 10.2 12 3l9 7.2V20a1.5 1.5 0 0 1-1.5 1.5H15v-6.5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6.5H4.5A1.5 1.5 0 0 1 3 20z"/>'; break;
+      case 'chats': case 'messages':
+        b = m('chats', '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/>') +
+          '<path mask="url(#chf-chats)" ' + F + ' d="M10.5 10H20a2 2 0 0 1 2 2v10l-4-4h-6a2 2 0 0 1-2-2z"/><path ' + F + ' d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/>'; break;
+      case 'gamepad':
+        b = m('gamepad', '<path ' + cutS + ' stroke-width="2" d="M6 11h4M8 9v4"/><path ' + cutS + ' stroke-width="2.8" d="M15 12h.01M18 10h.01"/>') +
+          '<path mask="url(#chf-gamepad)" ' + F + ' d="M17.32 5H6.68a4 4 0 0 0-3.98 3.59C2.6 9.42 2 14.46 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 16h4.34a2 2 0 0 1 1.41.59L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.54-.6-6.58-.69-7.26A4 4 0 0 0 17.32 5z"/>'; break;
+      case 'calendar':
+        b = m('calendar', '<path ' + cutS + ' stroke-width="1.8" d="M3 10h18"/><path ' + cutS + ' stroke-width="2.6" d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>') +
+          '<rect mask="url(#chf-calendar)" ' + F + ' x="3" y="4" width="18" height="18" rx="2.5"/><path ' + F + ' d="M16 2v4M8 2v4"/>'; break;
+      case 'grid': b = '<rect ' + F + ' x="3" y="3" width="7.5" height="7.5" rx="2"/><rect ' + F + ' x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect ' + F + ' x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect ' + F + ' x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>'; break;
+      case 'users': b = '<path ' + F + ' d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2z"/><circle ' + F + ' cx="9" cy="7" r="4"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'; break;
+      case 'settings':
+        b = m('settings', '<circle cx="12" cy="12" r="3.2" fill="#000"/>') + '<path mask="url(#chf-settings)" ' + F + ' d="' + /d="([^"]+)"/.exec(P.settings)[1] + '"/>'; break;
+      default: return icon(name, 23).replace('stroke-width="2"', 'stroke-width="2.6"');
+    }
+    return '<svg class="ch-ic" width="23" height="23" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + b + '</svg>';
+  }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var COLORS = ['#e11d48', '#2563eb', '#0d9488', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d', '#475569'];
   function colorFor(name) { var h = 0; name = String(name || ''); for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0; return COLORS[h % COLORS.length]; }
@@ -116,14 +141,34 @@
     '.ch-nav.is-away{transform:translateY(calc(100% + 40px));opacity:0;pointer-events:none}',
     '.ch-nav.is-new{animation:ch-nav-in .55s cubic-bezier(.22,1,.36,1) both}',
     '@keyframes ch-nav-in{from{transform:translateY(calc(100% + 30px));opacity:0}}',
-    '.ch-tab{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;padding:0;margin:0;cursor:pointer;',
-    'color:var(--ch-muted,#6b6b73);text-decoration:none;font:600 calc(10.5px * min(var(--ts, 1), 1.3))/1 var(--ch-font-ui,Outfit,system-ui,sans-serif);letter-spacing:.01em;border-radius:20px;outline:none}',
-    '.ch-tab__ic{position:relative;display:flex;align-items:center;justify-content:center;width:52px;height:30px;border-radius:15px;transition:background-color .25s ease,color .2s ease,transform .3s cubic-bezier(.34,1.4,.5,1)}',
-    '.ch-tab__ic svg{width:23px;height:23px;transition:transform .3s cubic-bezier(.34,1.4,.5,1)}',
-    '.ch-tab:active .ch-tab__ic{transform:scale(.88)}',
-    '.ch-tab[aria-current="page"],.ch-tab.is-on{color:var(--ch-accent-text,#0a0a0a)}',
-    '.ch-tab[aria-current="page"] .ch-tab__ic,.ch-tab.is-on .ch-tab__ic{background:color-mix(in srgb,var(--ch-accent,#0a0a0a) 14%,transparent)}',
-    '.ch-tab[aria-current="page"] .ch-tab__ic svg{stroke-width:2.3}',
+    // --c (0..1) is how much the highlight pill covers a tab: it fades the outline icon into the solid one and darkens the label.
+    '@property --c{syntax:"<number>";inherits:true;initial-value:0}',
+    '.ch-tab{--c:0;position:relative;z-index:1;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;background:none;padding:0;margin:0;cursor:pointer;',
+    'color:color-mix(in srgb,var(--ch-text,#0a0a0a) calc(var(--c) * 100%),var(--ch-muted,#6b6b73));text-decoration:none;font:600 calc(10.5px * min(var(--ts, 1), 1.3))/1 var(--ch-font-ui,Outfit,system-ui,sans-serif);letter-spacing:.01em;border-radius:20px;outline:none;',
+    '-webkit-touch-callout:none;-webkit-user-drag:none;transition:--c .38s ease}',
+    '.ch-nav.is-drag .ch-tab{transition:none}',
+    '.ch-tab__ic{position:relative;display:flex;align-items:center;justify-content:center;width:52px;height:28px;transition:transform .3s cubic-bezier(.34,1.4,.5,1)}',
+    '.ch-tab__o,.ch-tab__f{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}',
+    '.ch-tab__o{opacity:calc(1 - var(--c))}',
+    '.ch-tab__f{opacity:var(--c);transform:scale(calc(.8 + .2 * var(--c)))}',
+    '.ch-tab__ic svg{width:23px;height:23px}',
+    '.ch-tab:active .ch-tab__ic{transform:scale(.9)}',
+    '.ch-nav.is-drag .ch-tab:active .ch-tab__ic{transform:none}',
+    // the sliding highlight, the faint one left where you started, the name bubble and the dimmed page behind
+    '.ch-nav__pill,.ch-nav__ghost{position:absolute;left:0;top:0;z-index:0;border-radius:20px;pointer-events:none;background:color-mix(in srgb,var(--ch-text,#0a0a0a) 9%,transparent)}',
+    'html[data-theme="dark"] .ch-nav__pill,html[data-theme="dark"] .ch-nav__ghost{background:rgba(255,255,255,.13)}',
+    '.ch-nav__pill{will-change:transform,width}',
+    '.ch-nav__pill.is-anim{transition:transform .52s cubic-bezier(.3,1.4,.45,1),width .52s cubic-bezier(.3,1.4,.45,1),height .4s ease,opacity .2s ease}',
+    '.ch-nav__ghost{opacity:0;transition:opacity .25s ease}',
+    '.ch-nav__ghost.on{opacity:.5}',
+    '.ch-nav__bubble{position:absolute;left:0;bottom:calc(100% + 12px);z-index:2;padding:10px 18px;border-radius:999px;background:var(--ch-text,#0a0a0a);color:var(--ch-bg,#fff);white-space:nowrap;pointer-events:none;',
+    'font:600 calc(15px * min(var(--ts, 1), 1.3))/1.1 var(--ch-font-ui,Outfit,system-ui,sans-serif);box-shadow:0 10px 26px -8px rgba(0,0,0,.45);',
+    'opacity:0;transform:translateX(-50%) translateY(8px) scale(.7);transition:opacity .18s ease,transform .3s cubic-bezier(.34,1.5,.5,1)}',
+    '.ch-nav__bubble.on{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}',
+    '.ch-nav-dim{position:fixed;inset:0;z-index:calc(var(--ch-z-nav,45) - 1);background:rgba(10,10,14,.3);opacity:0;pointer-events:none;transition:opacity .22s ease}',
+    'html[data-theme="dark"] .ch-nav-dim{background:rgba(0,0,0,.5)}',
+    '.ch-nav-dim.on{opacity:1}',
+    '@media (max-width:1023.98px){.ch-nav{touch-action:none}}',
     '.ch-nav .ch-tab:focus-visible{outline:none!important;box-shadow:none!important}.ch-tab:focus-visible .ch-tab__ic{box-shadow:var(--ch-focus)}',
     '.ch-tab__badge{position:absolute;top:-3px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ch-danger,#dc2626);color:#fff;',
     'font:700 10.5px/18px var(--ch-font-ui,Outfit,system-ui,sans-serif);text-align:center;box-shadow:0 0 0 2px var(--ch-surface,#fff);font-variant-numeric:tabular-nums;animation:ch-badge-in .4s cubic-bezier(.34,1.5,.5,1)}',
@@ -140,9 +185,9 @@
     '.ch-nav__brand{display:flex;align-items:center;justify-content:center;width:46px;height:46px;margin:0 auto 14px;border-radius:15px;background:var(--ch-accent,#0a0a0a);color:var(--ch-accent-ink,#fff);',
     'font:600 21px/1 var(--ch-font-display,"Playfair Display",Georgia,serif);text-decoration:none;box-shadow:0 8px 18px -8px color-mix(in srgb,var(--ch-accent,#000) 70%,transparent)}',
     '.ch-tab{flex:none;height:64px;gap:5px;font-size:calc(11px * min(var(--ts, 1), 1.3))}',
-    '.ch-tab__ic{width:48px;height:34px;border-radius:12px}',
-    '.ch-tab:hover .ch-tab__ic{background:var(--ch-surface-2,#f4f4f5)}',
-    '.ch-tab[aria-current="page"]:hover .ch-tab__ic{background:color-mix(in srgb,var(--ch-accent,#0a0a0a) 16%,transparent)}',
+    '.ch-tab__ic{width:48px;height:30px}',
+    '.ch-tab:not([aria-current]):hover{background:color-mix(in srgb,var(--ch-text,#0a0a0a) 5%,transparent)}',
+    '.ch-nav__pill,.ch-nav__ghost{border-radius:16px}',
     '.ch-tab--more{margin-top:auto}',
     '}',
     // more sheet grid
@@ -248,8 +293,11 @@
   // ---------- the bar ----------
   var nav = null, badge = null, forcedHidden = false, kbOpen = false, built = false;
   function tabHtml(t, on) {
-    return '<a class="ch-tab" href="' + t.href + '" data-tab="' + t.id + '"' + (on ? ' aria-current="page"' : '') + '>' +
-      '<span class="ch-tab__ic">' + icon(t.icon, 23) + (t.id === 'chats' ? '<span class="ch-tab__badge" hidden></span>' : '') + '</span><span class="ch-tab__label">' + t.label + '</span></a>';
+    return '<a class="ch-tab" draggable="false" href="' + t.href + '" data-tab="' + t.id + '"' + (on ? ' aria-current="page"' : '') + '>' +
+      '<span class="ch-tab__ic">' + layers(t.icon) + (t.id === 'chats' ? '<span class="ch-tab__badge" hidden></span>' : '') + '</span><span class="ch-tab__label">' + t.label + '</span></a>';
+  }
+  function layers(name) {
+    return '<span class="ch-tab__o">' + icon(name, 23) + '</span><span class="ch-tab__f">' + solid(name) + '</span>';
   }
   function build() {
     if (built) return;
@@ -261,13 +309,15 @@
     nav.setAttribute('aria-label', 'Main');
     nav.hidden = true;
     nav.innerHTML = '<a class="ch-nav__brand" href="' + (LIMITED ? '/group/?room=vacation' : '/') + '" aria-label="Chowaniec home">C</a>' + TABS.map(function (t) { return tabHtml(t, t.id === act); }).join('') + (LIMITED ? '' :
-      '<button type="button" class="ch-tab ch-tab--more' + (act === 'more' ? ' is-on' : '') + '" data-tab="more" aria-haspopup="dialog" aria-expanded="false"><span class="ch-tab__ic">' + icon('grid', 23) + '</span><span class="ch-tab__label">More</span></button>');
+      '<button type="button" class="ch-tab ch-tab--more' + (act === 'more' ? ' is-on' : '') + '" data-tab="more" aria-haspopup="dialog" aria-expanded="false"><span class="ch-tab__ic">' + layers('grid') + '</span><span class="ch-tab__label">More</span></button>');
     document.body.appendChild(nav);
     badge = nav.querySelector('.ch-tab__badge');
     nav.addEventListener('click', function (e) {
+      if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; return; }
       var a = e.target.closest('.ch-tab');
       if (!a) return;
       hap('light');
+      if (a.dataset.tab !== 'more' && a.getAttribute('aria-current') !== 'page') movePill(a.dataset.tab, true);
       if (a.dataset.tab === 'more') { e.preventDefault(); openMore(); return; }
       // tapping the tab you're on scrolls to the top, like a native app
       if (a.getAttribute('aria-current') === 'page' && a.dataset.tab !== 'chats') {
@@ -279,14 +329,149 @@
       a.setAttribute('aria-current', 'page');
     });
     // (The tab bar used to slide up on the first page of a visit. It now just stays put: calmer and quicker.)
+    setupPill(act);
     prefetchTabs();
+  }
+
+  // ---------- the highlight pill: tap a tab, or press and drag along the bar ----------
+  // Like the Claude app: hold (or slide sideways) and the pill follows your finger, stretching as it moves; the page dims,
+  // a bubble shows which tab you're over, and each icon fills in as the pill covers it. Let go and it snaps to the nearest
+  // tab and opens it.
+  var pill = null, ghost = null, bubble = null, dim = null, pillAt = null, suppressClick = false, drag = null, press = null;
+  var horizontal = function () { return !(window.matchMedia && matchMedia('(min-width:1024px)').matches); };
+  function tabs() { return Array.prototype.slice.call(nav.querySelectorAll('.ch-tab')); }
+  function tabBox(el) {
+    var n = nav.getBoundingClientRect(), r = el.getBoundingClientRect();
+    var ix = horizontal() ? 3 : 6, iy = horizontal() ? 5 : 2;
+    return { x: r.left - n.left + ix, y: r.top - n.top + iy, w: r.width - 2 * ix, h: r.height - 2 * iy, cx: r.left - n.left + r.width / 2 };
+  }
+  function place(el, x, y, w, h) { el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'; el.style.width = w + 'px'; el.style.height = h + 'px'; }
+  function setCover(id) { tabs().forEach(function (t) { t.style.setProperty('--c', t.dataset.tab === id ? '1' : '0'); }); }
+  function movePill(id, animate) {
+    if (!pill) return;
+    pillAt = id;
+    var el = nav.querySelector('.ch-tab[data-tab="' + id + '"]');
+    if (!el || nav.hidden) { setCover(id); return; }
+    var b = tabBox(el);
+    if (!b.w) return;
+    pill.classList.toggle('is-anim', !!animate && !reduced());
+    place(pill, b.x, b.y, b.w, b.h);
+    pill.style.opacity = '1';
+    setCover(id);
+  }
+  function setupPill(act) {
+    pill = document.createElement('span'); pill.className = 'ch-nav__pill'; pill.setAttribute('aria-hidden', 'true'); pill.style.opacity = '0';
+    ghost = document.createElement('span'); ghost.className = 'ch-nav__ghost'; ghost.setAttribute('aria-hidden', 'true');
+    bubble = document.createElement('span'); bubble.className = 'ch-nav__bubble'; bubble.setAttribute('aria-hidden', 'true');
+    nav.insertBefore(ghost, nav.firstChild); nav.insertBefore(pill, nav.firstChild); nav.appendChild(bubble);
+    pillAt = act;
+    setCover(act);
+    window.addEventListener('resize', function () { if (!drag) movePill(pillAt, false); });
+    nav.addEventListener('contextmenu', function (e) { if (horizontal()) e.preventDefault(); });   // no link menu on a long press
+    nav.addEventListener('dragstart', function (e) { e.preventDefault(); });                        // tabs are links: don't drag them away
+
+    nav.addEventListener('pointerdown', function (e) {
+      if (!horizontal() || drag || (e.pointerType === 'mouse' && e.button !== 0) || !e.target.closest('.ch-tab')) return;
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(function () { if (press) startDrag(); }, 260) };
+    });
+    nav.addEventListener('pointermove', function (e) {
+      if (drag && e.pointerId === drag.id) { drag.fx = e.clientX - drag.left; return; }
+      if (!press || e.pointerId !== press.id) return;
+      var dx = Math.abs(e.clientX - press.x), dy = Math.abs(e.clientY - press.y);
+      if (dx > 9 && dx > dy) { startDrag(); if (drag) drag.fx = e.clientX - drag.left; }
+      else if (dy > 14) cancelPress();
+    });
+    var finish = function (e, cancelled) {
+      if (press && e.pointerId === press.id) cancelPress();
+      if (drag && e.pointerId === drag.id) endDrag(cancelled);
+    };
+    nav.addEventListener('pointerup', function (e) { finish(e, false); });
+    nav.addEventListener('pointercancel', function (e) { finish(e, true); });
+  }
+  function cancelPress() { if (press) clearTimeout(press.timer); press = null; }
+  function startDrag() {
+    if (!press || drag) return;
+    var p = press;
+    cancelPress();
+    var n = nav.getBoundingClientRect();
+    var list = tabs().map(function (el) { return { el: el, id: el.dataset.tab, label: (el.querySelector('.ch-tab__label') || el).textContent, href: el.getAttribute('href'), b: tabBox(el) }; });
+    if (!list.length) return;
+    var from = list.filter(function (t) { return t.id === pillAt; })[0] || list[0];
+    drag = { id: p.id, left: n.left, list: list, from: from.id, fx: p.x - n.left, cx: from.b.cx, s: 0, t: performance.now(), near: null, raf: 0 };
+    try { nav.setPointerCapture(p.id); } catch (err) { /* ignore */ }
+    nav.classList.add('is-drag');
+    pill.classList.remove('is-anim');
+    place(ghost, from.b.x, from.b.y, from.b.w, from.b.h);
+    ghost.classList.add('on');
+    if (!dim) { dim = document.createElement('div'); dim.className = 'ch-nav-dim'; dim.setAttribute('aria-hidden', 'true'); document.body.appendChild(dim); }
+    void dim.offsetWidth;
+    dim.classList.add('on');
+    bubble.classList.add('on');
+    suppressClick = true;
+    hap('medium');
+    drag.raf = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    var d = drag;
+    if (!d) return;
+    var dt = Math.max(1, now - d.t);
+    d.t = now;
+    var first = d.list[0].b, last = d.list[d.list.length - 1].b;
+    var target = Math.max(first.cx - first.w * 0.25, Math.min(last.cx + last.w * 0.25, d.fx));
+    var prev = d.cx;
+    d.cx = reduced() ? target : d.cx + (target - d.cx) * Math.min(1, 0.32 * dt / 16.7);
+    var v = Math.abs(d.cx - prev) / dt;                         // px per ms
+    var want = reduced() ? 0 : Math.min(0.55, v * 0.28);
+    d.s += (want - d.s) * 0.3;
+    var base = d.list[0].b, w = base.w * (1 + d.s), h = base.h * (1 - d.s * 0.16);
+    place(pill, d.cx - w / 2, base.y + (base.h - h) / 2, w, h);
+    // how much of each tab the pill covers
+    var l = d.cx - w / 2, r = d.cx + w / 2, near = d.list[0], best = Infinity;
+    d.list.forEach(function (t) {
+      var over = Math.max(0, Math.min(r, t.b.x + t.b.w) - Math.max(l, t.b.x)) / t.b.w;
+      t.el.style.setProperty('--c', String(Math.min(1, over * 1.15).toFixed(3)));
+      var dist = Math.abs(d.cx - t.b.cx);
+      if (dist < best) { best = dist; near = t; }
+    });
+    if (near !== d.near) {
+      if (d.near) hap('light');
+      d.near = near;
+      bubble.textContent = near.label;
+    }
+    var bw = bubble.offsetWidth || 80, vw = document.documentElement.clientWidth;
+    var bx = Math.max(bw / 2 + 8 - d.left, Math.min(vw - bw / 2 - 8 - d.left, d.fx));
+    bubble.style.left = bx + 'px';
+    d.raf = requestAnimationFrame(frame);
+  }
+  function endDrag(cancelled) {
+    var d = drag;
+    if (!d) return;
+    drag = null;
+    cancelAnimationFrame(d.raf);
+    try { nav.releasePointerCapture(d.id); } catch (err) { /* ignore */ }
+    nav.classList.remove('is-drag');
+    ghost.classList.remove('on');
+    bubble.classList.remove('on');
+    if (dim) dim.classList.remove('on');
+    var to = cancelled || !d.near ? d.list.filter(function (t) { return t.id === d.from; })[0] : d.near;
+    if (!to) return;
+    movePill(to.id, true);
+    setTimeout(function () { suppressClick = false; }, 450);
+    if (cancelled || to.id === d.from) return;
+    hap('medium');
+    setTimeout(function () {
+      if (to.id === 'more') { openMore(); return; }
+      tabs().forEach(function (t) { t.removeAttribute('aria-current'); });
+      to.el.setAttribute('aria-current', 'page');
+      location.href = to.href;
+    }, reduced() ? 0 : 230);
   }
 
   function update() {
     var signedIn = !!(user() && user().key);
     var show = signedIn && !forcedHidden && !immersive();
     root.setAttribute('data-nav', show ? 'on' : 'off');
-    if (show) { build(); nav.hidden = false; }
+    if (show) { var was = nav && !nav.hidden; build(); nav.hidden = false; if (!was) { movePill(pillAt, false); requestAnimationFrame(function () { movePill(pillAt, false); }); } }
     else if (nav) nav.hidden = true;
     if (nav) nav.classList.toggle('is-away', kbOpen);
     if (kbOpen && show) root.setAttribute('data-nav-kb', ''); else root.removeAttribute('data-nav-kb');
@@ -450,8 +635,8 @@
     document.body.appendChild(el);
     moreSheet = sheet(el);
     var btn = function () { return nav && nav.querySelector('[data-tab="more"]'); };
-    el.addEventListener('ch-sheet-open', function () { var b = btn(); if (b) { b.setAttribute('aria-expanded', 'true'); b.classList.add('is-on'); } });
-    el.addEventListener('ch-sheet-close', function () { var b = btn(); if (b) { b.setAttribute('aria-expanded', 'false'); if (activeTab() !== 'more') b.classList.remove('is-on'); } });
+    el.addEventListener('ch-sheet-open', function () { var b = btn(); if (b) { b.setAttribute('aria-expanded', 'true'); b.classList.add('is-on'); } movePill('more', true); });
+    el.addEventListener('ch-sheet-close', function () { var b = btn(); if (b) { b.setAttribute('aria-expanded', 'false'); if (activeTab() !== 'more') b.classList.remove('is-on'); } if (!drag) movePill(activeTab(), true); });
     el.addEventListener('click', function (e) {
       if (e.target.closest('.ch-more__item')) hap('light');
       if (e.target.closest('[data-feedback]')) { hap('light'); moreSheet.close(); setTimeout(openFeedback, 320); }
@@ -553,6 +738,7 @@
     }
     document.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1 || openSheets.length) return;
+      if (nav && nav.contains(e.target)) return;      // dragging along the tab bar is its own gesture
       var t = e.touches[0];
       if (t.clientX > EDGE) return;
       sx = t.clientX; sy = t.clientY; st = Date.now(); dx = 0; active = true; decided = false;
