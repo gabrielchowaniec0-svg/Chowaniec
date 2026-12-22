@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-15-intel   # Intel, like the family Mac
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Use the newest Xcode 26
         run: |
           X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
@@ -60,7 +60,7 @@ jobs:
         run: |
           touch step.log
           (grep -E "error:|failed" step.log | sort -u | head -5; echo "Last lines:"; tail -4 step.log) | cut -c1-600 | sed 's/^/::error::/'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: iphone-app-screenshot
