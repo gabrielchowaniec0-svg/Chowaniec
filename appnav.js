@@ -3,7 +3,7 @@
 //   - Phones: a floating frosted tab bar (Home, Chats, Games, Calendar, More). Desktop (>= 1024px): a slim left rail.
 //   - "More" opens a bottom sheet with every other app.
 //   - Unread badge on Chats from GET /.netlify/functions/unread -> { total } (every 20 s while visible; hidden on 404).
-//   - Hidden on immersive pages (the chat, a game, Meet in a call, a watch party) and while the keyboard is open.
+//   - Hidden on immersive pages (the chat, a game, Meet in a call) and while the keyboard is open.
 //     A page can also opt out with <html data-appnav="off">, or call ChowaniecNav.hide() / .show().
 //   - Page transitions: cross-document View Transitions (rules in /theme.css); elsewhere a quick fade fallback.
 //   - Swipe from the left edge on a phone to go back.
@@ -262,9 +262,7 @@
     { label: 'Ambassadors', href: '/ambassadors/', icon: 'award', c: '#ea580c' },
     { label: 'Note Uploader', href: '/uploader/', icon: 'fileText', c: '#0f766e', unread: '/.netlify/functions/uploads?unread=1' },
     { label: 'Meet', href: '/meet/', icon: 'video', c: '#0284c7' },
-    { label: 'Watch party', href: '/watch/', icon: 'tv', c: '#e11d48' },
     { label: 'Studio', href: '/studio/', icon: 'play', c: '#18181b' },
-    { label: 'Trophies', href: '/trophies/', icon: 'trophy', c: '#ca8a04' },
     { label: 'Search', href: '/search/', icon: 'search', c: '#475569' },
     { label: 'Settings', href: '/settings/', icon: 'settings', c: '#52525b' },
     { label: 'Get the app', href: '/get-the-app/', icon: 'download', c: '#4f46e5' }
@@ -293,7 +291,6 @@
     if (root.getAttribute('data-appnav') === 'off' || (document.body && document.body.hasAttribute('data-immersive'))) return true;
     if (/^\/group(\/|$)/.test(path)) return true;                         // a chat conversation
     if (/^\/games\/[^/]+/.test(path)) return true;                       // a game
-    if (/^\/watch(\/|$)/.test(path) && location.search.length > 1) return true;   // a watch party
     if (/^\/offline/.test(path)) return true;
     if (/^\/meet(\/|$)/.test(path)) {                                     // Meet: only in the lobby, never in a call
       var lobby = document.getElementById('lobby-screen');
@@ -763,7 +760,7 @@
   // ---------- swipe from the left edge to go back ----------
   function swipeAllowed() {
     if (!('ontouchstart' in window)) return false;
-    if (path === '/' || /^\/games\/[^/]+/.test(path) || /^\/(meet|watch)(\/|$)/.test(path)) return false;
+    if (path === '/' || /^\/games\/[^/]+/.test(path) || /^\/meet(\/|$)/.test(path)) return false;
     var forced = null;
     try { forced = localStorage.getItem('chowaniec_swipeback'); } catch (e) { /* ignore */ }
     if (forced === '0') return false;

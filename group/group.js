@@ -542,16 +542,24 @@
         </div>`;
     }
 
+    // Reaction counts seen last time, so a chip that gains a reaction (or is new) bounces when it's drawn.
+    const chipSeen = new Map();
     function reactionsHtml(m) {
         const r = m.reactions && typeof m.reactions === 'object' ? m.reactions : {};
         const me = myName();
+        const known = chipSeen.has(m.id);
+        const prev = chipSeen.get(m.id) || {};
+        const now = {};
         const chips = Object.keys(r)
             .filter((emoji) => Array.isArray(r[emoji]) && r[emoji].length)
             .map((emoji) => {
                 const names = r[emoji].map(String);
                 const on = names.some((n) => sameName(n, me));
-                return `<button type="button" class="react-chip${on ? ' on' : ''}" data-act="react" data-id="${escapeHtml(m.id)}" data-emoji="${escapeHtml(emoji)}" title="${escapeHtml(names.join(', '))}" aria-pressed="${on}"><span>${escapeHtml(emoji)}</span><span class="n">${names.length}</span></button>`;
+                now[emoji] = names.length;
+                const bump = known && names.length > (prev[emoji] || 0) && !reducedMotion();
+                return `<button type="button" class="react-chip${on ? ' on' : ''}${bump ? ' bump' : ''}" data-act="react" data-id="${escapeHtml(m.id)}" data-emoji="${escapeHtml(emoji)}" title="${escapeHtml(names.join(', '))}" aria-pressed="${on}"><span>${escapeHtml(emoji)}</span><span class="n">${names.length}</span></button>`;
             });
+        chipSeen.set(m.id, now);
         return chips.length ? `<div class="reactions">${chips.join('')}</div>` : '';
     }
 
@@ -1702,7 +1710,70 @@
         h.textContent = '❤️';
         bubble.appendChild(h);
         setTimeout(() => h.remove(), 800);
+        if (reducedMotion()) return;
+        // a ring and a little burst of hearts flying out
+        const burst = document.createElement('span');
+        burst.className = 'heart-burst';
+        burst.setAttribute('aria-hidden', 'true');
+        let bits = '<i class="ring"></i>';
+        for (let k = 0; k < 7; k++) {
+            const a = (k / 7) * Math.PI * 2 + Math.random() * 0.5, d = 34 + Math.random() * 22;
+            bits += `<b style="--x:${Math.cos(a) * d}px;--y:${Math.sin(a) * d}px;--r:${Math.round(Math.random() * 60 - 30)}deg;--d:${Math.round(Math.random() * 60)}ms;--s:${(0.55 + Math.random() * 0.45).toFixed(2)}">❤️</b>`;
+        }
+        burst.innerHTML = bits;
+        bubble.appendChild(burst);
+        setTimeout(() => burst.remove(), 900);
     }
+
+    // ---------- press and hold a reaction: who sent it ----------
+    let chipHold = null, chipPop = null, chipHeld = false;
+    function closeChipPop() {
+        if (!chipPop) return;
+        const el = chipPop; chipPop = null;
+        el.classList.remove('on');
+        setTimeout(() => el.remove(), 200);
+    }
+    function showWhoReacted(chip) {
+        const m = state.byId.get(chip.dataset.id);
+        const names = (((m && m.reactions) || {})[chip.dataset.emoji] || []).map(String);
+        if (!names.length) return;
+        closeChipPop();
+        hap('medium');
+        chipHeld = true;
+        const el = document.createElement('div');
+        el.className = 'who-reacted';
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-label', 'Reactions');
+        el.innerHTML = `<div class="wr-head"><span class="wr-e">${escapeHtml(chip.dataset.emoji)}</span>${names.length}</div>` +
+            names.map((n) => `<div class="wr-row">${avatarHtml(n, 'av-sm')}<span>${escapeHtml(sameName(n, myName()) ? 'You' : n)}</span></div>`).join('');
+        document.body.appendChild(el);
+        const r = chip.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+        const left = Math.max(10, Math.min(window.innerWidth - w - 10, r.left + r.width / 2 - w / 2));
+        const top = r.top - h - 10 > 10 ? r.top - h - 10 : r.bottom + 10;
+        el.style.left = left + 'px'; el.style.top = top + 'px';
+        el.style.transformOrigin = `${r.left + r.width / 2 - left}px ${top < r.top ? '100%' : '0'}`;
+        void el.offsetWidth;
+        el.classList.add('on');
+        chipPop = el;
+        if (window.lucide) try { window.lucide.createIcons({ nodes: [el] }); } catch (e) { /* ignore */ }
+    }
+    document.addEventListener('pointerdown', (e) => {
+        if (chipPop && !e.target.closest('.who-reacted')) closeChipPop();
+        const chip = e.target.closest && e.target.closest('.react-chip');
+        if (!chip) return;
+        chipHold = { chip, x: e.clientX, y: e.clientY, t: setTimeout(() => { chipHold = null; showWhoReacted(chip); }, 420) };
+    }, true);
+    const dropChipHold = () => { if (chipHold) { clearTimeout(chipHold.t); chipHold = null; } };
+    document.addEventListener('pointermove', (e) => { if (chipHold && Math.hypot(e.clientX - chipHold.x, e.clientY - chipHold.y) > 8) dropChipHold(); }, true);
+    document.addEventListener('pointerup', dropChipHold, true);
+    document.addEventListener('pointercancel', dropChipHold, true);
+    document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.react-chip')) e.preventDefault(); }, true);
+    // (on window, so it runs before the chat's own click handling)
+    window.addEventListener('click', (e) => {
+        if (chipHeld && e.target.closest && e.target.closest('.react-chip')) { e.preventDefault(); e.stopImmediatePropagation(); }
+        chipHeld = false;
+    }, true);
+    window.addEventListener('scroll', closeChipPop, true);
 
     async function doubleTapHeart(id) {
         const m = state.byId.get(id);

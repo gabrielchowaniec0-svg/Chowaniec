@@ -7,7 +7,7 @@
 //     ids              -> every icon id
 //   }
 //   ids: home, messages, group, ai, meet, notes, lists, ambassadors, board, uploader, studio, games, calendar,
-//        settings, app, watch, trophies, search
+//        settings, app, trophies, search
 //
 // Each icon keeps its own identity colour, and the tile adapts to the theme in use (/theme.js):
 //   - every tile is tinted a little toward the theme's accent colour, so the set sits with the page background;
@@ -36,13 +36,12 @@
     calendar: { c: '#dc2626', c2: '#ff8a7a', k: '#ffffff' },
     settings: { c: '#52525b', c2: '#a4a4b0', k: '#38bdf8' },
     app: { c: '#4f46e5', c2: '#8f96ff', k: '#4ade80' },
-    watch: { c: '#e11d48', c2: '#ff8098', k: '#fde68a' },
     trophies: { c: '#ca8a04', c2: '#fbd437', k: '#fff7d1' },
     search: { c: '#475569', c2: '#9aabc2', k: '#7dd3fc' }
   };
   var HREF = { '/': 'home', '/messages/': 'messages', '/group/': 'group', '/ai/': 'ai', '/meet/': 'meet', '/notes/': 'notes', '/lists/': 'lists',
     '/ambassadors/': 'ambassadors', '/board/': 'board', '/uploader/': 'uploader', '/studio/': 'studio', '/games/': 'games', '/calendar/': 'calendar',
-    '/settings/': 'settings', '/get-the-app/': 'app', '/watch/': 'watch', '/trophies/': 'trophies', '/search/': 'search' };
+    '/settings/': 'settings', '/get-the-app/': 'app', '/trophies/': 'trophies', '/search/': 'search' };
 
   // Drawings on a 64 x 64 grid. Classes: w white, l light tint, m the app colour, d its dark shade, k the pop colour;
   // sw / sm / sd / sk are the same colours as strokes.
@@ -132,14 +131,6 @@
       '<path class="sk" d="M32 21v15M25.5 30l6.5 6.5 6.5-6.5" fill="none" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<path class="sw" d="M25.5 43.5h13" fill="none" stroke-width="3.2" stroke-linecap="round"/>' +
       '<rect class="m" x="27.5" y="52.5" width="9" height="2.2" rx="1.1" opacity=".55"/>',
-    watch: '<path class="sw" d="m19 8 7.5 8.5L34 8" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<rect class="w" x="6" y="15" width="41" height="31" rx="7.5"/><rect class="d" x="10.5" y="19.5" width="32" height="22" rx="4"/>' +
-      '<path class="w" d="M22.5 25.6v9.8a1.1 1.1 0 0 0 1.7.900l7.8-4.9a1.1 1.1 0 0 0 0-1.8l-7.8-4.9a1.1 1.1 0 0 0-1.7.900z"/>' +
-      '<rect class="w" x="14" y="46" width="5" height="5" rx="1.5"/><rect class="w" x="33" y="46" width="5" height="5" rx="1.5" opacity=".6"/>' +
-      '<g class="ai-o"><circle class="k" cx="42" cy="36" r="4.3"/><circle class="k" cx="48.5" cy="32.5" r="4.8"/><circle class="k" cx="54.5" cy="36.5" r="4.2"/><circle class="k" cx="46" cy="38" r="4"/><circle class="k" cx="51" cy="38.5" r="4"/></g>' +
-      '<circle fill="#fff" cx="47.5" cy="31" r="1.5" opacity=".7"/>' +
-      '<path class="w ai-o" d="M37.5 39.5h21l-2.8 17.3a2 2 0 0 1-2 1.7H42.3a2 2 0 0 1-2-1.7z"/>' +
-      '<path class="m" d="M43.3 39.5h4l.700 19h-3.3zM52.7 39.5h-4l-.200 19h2.8z" opacity=".9" transform="translate(.5 0)"/>',
     trophies: '<path class="sw" d="M20.5 15.5h-7.5v3.5a9 9 0 0 0 9 9M43.5 15.5h7.5v3.5a9 9 0 0 1-9 9" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<path class="w" d="M18.5 10h27v13.5a13.5 13.5 0 0 1-27 0z"/>' +
       '<path class="k" d="M18.5 10h7v24.2a13.5 13.5 0 0 1-7-10.7z" opacity=".9"/>' +
