@@ -168,6 +168,8 @@
     '.ch-nav-dim{position:fixed;inset:0;z-index:calc(var(--ch-z-nav,45) - 1);background:rgba(10,10,14,.3);opacity:0;pointer-events:none;transition:opacity .22s ease}',
     'html[data-theme="dark"] .ch-nav-dim{background:rgba(0,0,0,.5)}',
     '.ch-nav-dim.on{opacity:1}',
+    // floating bits that sit above the dimming layer (Bob) fade with it
+    'html.ch-nav-dragging #bob-float:not(.in-header){opacity:.35;transition:opacity .22s ease}',
     '@media (max-width:1023.98px){.ch-nav{touch-action:none}}',
     '.ch-nav .ch-tab:focus-visible{outline:none!important;box-shadow:none!important}.ch-tab:focus-visible .ch-tab__ic{box-shadow:var(--ch-focus)}',
     '.ch-tab__badge{position:absolute;top:-3px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ch-danger,#dc2626);color:#fff;',
@@ -406,6 +408,7 @@
     if (!dim) { dim = document.createElement('div'); dim.className = 'ch-nav-dim'; dim.setAttribute('aria-hidden', 'true'); document.body.appendChild(dim); }
     void dim.offsetWidth;
     dim.classList.add('on');
+    root.classList.add('ch-nav-dragging');
     bubble.classList.add('on');
     suppressClick = true;
     hap('medium');
@@ -453,6 +456,7 @@
     ghost.classList.remove('on');
     bubble.classList.remove('on');
     if (dim) dim.classList.remove('on');
+    root.classList.remove('ch-nav-dragging');
     var to = cancelled || !d.near ? d.list.filter(function (t) { return t.id === d.from; })[0] : d.near;
     if (!to) return;
     movePill(to.id, true);
