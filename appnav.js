@@ -343,6 +343,7 @@
     // (The tab bar used to slide up on the first page of a visit. It now just stays put: calmer and quicker.)
     setupPill(act);
     prefetchTabs();
+    keepWarm();
   }
 
   // ---------- the highlight pill: tap a tab, or press and drag along the bar ----------
@@ -876,6 +877,30 @@
   }
 
   // Warm up the tab pages so switching feels instant (prefetch only; nothing runs).
+  // ---------- keep the server awake ----------
+  // After a few quiet minutes the server parts behind each tab go to sleep, and the first request then waits about a
+  // second while they wake up. While the app is open, give each of them a tiny knock every few minutes (signed out on
+  // purpose, so it's answered straight away without reading anything), so tab switches find them awake.
+  var WARM = ['group', 'calendar', 'account', 'unread', 'games', 'notes'], WARM_EVERY = 4 * 60 * 1000, warmWired = false;
+  function knock() {
+    if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
+    if (navigator.connection && navigator.connection.saveData) return;
+    var last = 0;
+    try { last = Number(localStorage.getItem('chowaniec_warm_at')) || 0; } catch (e) { /* storage blocked */ }
+    if (Date.now() - last < WARM_EVERY - 5000) return;   // another page (or tab) knocked a moment ago
+    try { localStorage.setItem('chowaniec_warm_at', String(Date.now())); } catch (e) { /* ignore */ }
+    WARM.forEach(function (fn) {
+      try { fetch('/.netlify/functions/' + fn + '?warm=1', { credentials: 'omit', cache: 'no-store' }).catch(function () {}); } catch (e) { /* ignore */ }
+    });
+  }
+  function keepWarm() {
+    if (warmWired || location.protocol === 'file:') return;
+    warmWired = true;
+    setTimeout(knock, 1500);                       // after the page's own data has gone out
+    setInterval(knock, WARM_EVERY);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') setTimeout(knock, 800); });
+  }
+
   function prefetchTabs() {
     if (navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || ''))) return;
     try {
