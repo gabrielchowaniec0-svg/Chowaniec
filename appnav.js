@@ -885,6 +885,7 @@
   function knock() {
     if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
     if (navigator.connection && navigator.connection.saveData) return;
+    if (!(window.getChowaniecUser && window.getChowaniecUser())) return;   // signed out: nothing to speed up
     var last = 0;
     try { last = Number(localStorage.getItem('chowaniec_warm_at')) || 0; } catch (e) { /* storage blocked */ }
     if (Date.now() - last < WARM_EVERY - 5000) return;   // another page (or tab) knocked a moment ago
