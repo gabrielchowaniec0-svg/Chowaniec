@@ -159,7 +159,8 @@ export default async (req, context) => {
       if ((sinceId && !isMessageId(sinceId)) || (beforeId && !isMessageId(beforeId))) {
         return json(400, { error: 'Invalid cursor.' });
       }
-      await touchPresence(user.name, room);
+      // ?peek=1 (press and hold a chat in Messages): a quick look, so it doesn't count as being in the chat.
+      if (!url.searchParams.get('peek')) await touchPresence(user.name, room);
       // Send any scheduled messages that are due (the once-a-minute scheduler also does this).
       context.waitUntil(nextScheduledAt().then((at) => (at != null && at <= Date.now() ? deliverDue(publishMessage) : null)).catch((e) => console.error('Scheduled check failed:', e.message)));
       const [page, presence, pinned] = await Promise.all([

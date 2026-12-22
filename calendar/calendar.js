@@ -432,6 +432,7 @@
         bind();
         $('cal-offline').addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) boot(); });
         window.addEventListener('online', () => boot());
+        window.ChowaniecRefresh = () => boot();   // pull to refresh (/gestures.js)
         await boot();
     }
 

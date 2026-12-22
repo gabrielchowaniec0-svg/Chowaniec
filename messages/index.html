@@ -53,6 +53,33 @@
         .dm-pin, .dm-mutedi { display: inline-flex; color: var(--ch-faint); }
         @media (prefers-reduced-motion: reduce) { .dm-swipe .dm-row { transition: none; } }
         .dm-empty { color: var(--ch-muted); font-size: calc(14px * var(--ts, 1)); padding: 8px 4px; }
+        /* press and hold a conversation: a quick peek at the last messages, plus Pin / Mute / Mark read */
+        .dm-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+        .dm-swipe.is-holding .dm-row, .dm-row.is-holding { transform: scale(.97); transition: transform .35s ease, background-color .2s ease; background: color-mix(in srgb, var(--ch-surface-2) 70%, var(--ch-surface)); }
+        .dm-peek { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+          background: rgba(10,10,14,.28); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); opacity: 0; transition: opacity .2s ease; touch-action: none; }
+        html[data-theme="dark"] .dm-peek { background: rgba(0,0,0,.5); }
+        .dm-peek.on { opacity: 1; }
+        .dm-peek__card, .dm-peek__acts { width: min(420px, 100%); margin: 0 auto; background: var(--ch-surface); color: var(--ch-text); border-radius: 22px; box-shadow: 0 24px 60px -18px rgba(0,0,0,.45);
+          transform: scale(.9); opacity: 0; transition: transform .42s cubic-bezier(.3,1.4,.45,1), opacity .18s ease; }
+        .dm-peek.on .dm-peek__card, .dm-peek.on .dm-peek__acts { transform: none; opacity: 1; }
+        .dm-peek.on .dm-peek__acts { transition-delay: .04s; }
+        .dm-peek__card { display: block; text-decoration: none; overflow: hidden; }
+        .dm-peek__head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--ch-line); font: 600 calc(16px * var(--ts, 1))/1.2 var(--ch-font-ui); }
+        .dm-peek__head .dm-av { width: 34px; height: 34px; font-size: 15px; }
+        .dm-peek__msgs { display: flex; flex-direction: column; gap: 6px; padding: 12px; max-height: min(46vh, 380px); overflow: hidden; justify-content: flex-end; }
+        .dm-peek__b { max-width: 80%; padding: 8px 12px; border-radius: 18px; background: var(--ch-surface-2); font-size: calc(14.5px * var(--ts, 1)); line-height: 1.35; overflow-wrap: anywhere; align-self: flex-start; }
+        .dm-peek__b.me { align-self: flex-end; background: var(--ch-text); color: var(--ch-bg); }
+        .dm-peek__b small { display: block; font-size: 11px; font-weight: 600; opacity: .6; margin-bottom: 1px; }
+        .dm-peek__note { text-align: center; color: var(--ch-muted); font-size: 13px; padding: 6px; }
+        .dm-peek__acts { padding: 6px; display: flex; flex-direction: column; }
+        .dm-peek__acts button { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 46px; padding: 0 14px; border: 0; background: transparent; color: inherit; border-radius: 14px; cursor: pointer;
+          font: 500 calc(15.5px * var(--ts, 1))/1 var(--ch-font-ui); text-align: left; transition: background-color .12s ease; }
+        .dm-peek__acts button + button { box-shadow: 0 -1px 0 var(--ch-line); }
+        .dm-peek__acts button.hot, .dm-peek__acts button:hover { background: color-mix(in srgb, var(--ch-text) 9%, transparent); box-shadow: none; }
+        .dm-peek__acts button.hot + button { box-shadow: none; }
+        .dm-peek__acts svg { color: var(--ch-muted); flex: none; }
+        @media (prefers-reduced-motion: reduce) { .dm-peek__card, .dm-peek__acts { transition: opacity .15s ease; transform: none; } }
     </style>
     <link rel="stylesheet" href="/tailwind.css">
 </head>
