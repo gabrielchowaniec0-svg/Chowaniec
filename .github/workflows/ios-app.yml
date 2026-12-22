@@ -1,0 +1,69 @@
+name: iPhone app
+on:
+  push:
+    paths: ['ios-app/**', '.github/workflows/ios-app.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ios-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build and test the iPhone app
+    runs-on: macos-15-intel   # Intel, like the family Mac
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - name: Use the newest Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "::notice::$X"
+          sudo xcode-select -s "$X"
+      - name: Build
+        timeout-minutes: 12
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild build-for-testing -project Chowaniec.xcodeproj -scheme Chowaniec -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee step.log
+          grep "warning: " step.log | grep "ios-app/Chowaniec" | sort -u | head -5 | sed 's/^/::warning::/' || true
+      - name: Start a simulated iPhone
+        timeout-minutes: 10
+        working-directory: ios-app
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name']][-1])")
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID" 2>&1 | tee step.log
+      - name: Test
+        timeout-minutes: 12
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project Chowaniec.xcodeproj -scheme Chowaniec -destination "id=$ID" -derivedDataPath build -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 180 CODE_SIGNING_ALLOWED=NO 2>&1 | tee step.log
+          echo "::notice::$(xcodebuild -version | head -1): $(grep -cE "Test Case .* passed" step.log) tests passed"
+      - name: Build the release version for a real iPhone
+        timeout-minutes: 12
+        working-directory: ios-app
+        run: xcodebuild build -quiet -project Chowaniec.xcodeproj -scheme Chowaniec -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Take a picture of the app
+        timeout-minutes: 5
+        continue-on-error: true   # only a picture to look at; the tests above decide
+        working-directory: ios-app
+        run: |
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Chowaniec.app
+          xcrun simctl launch "$ID" net.chowaniec.app
+          sleep 15
+          xcrun simctl io "$ID" screenshot screen.png
+      - name: Say what went wrong
+        if: failure()
+        working-directory: ios-app
+        run: |
+          touch step.log
+          (grep -E "error:|failed" step.log | sort -u | head -5; echo "Last lines:"; tail -4 step.log) | cut -c1-600 | sed 's/^/::error::/'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: iphone-app-screenshot
+          path: ios-app/screen.png
+          if-no-files-found: ignore
